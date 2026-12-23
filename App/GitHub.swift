@@ -7,6 +7,8 @@ struct Failure: LocalizedError {
 
 struct Item: Identifiable, Hashable {
     var id: String { url }
+    /// GraphQL에서 이 PR을 다시 찾을 때 쓰는 값
+    var node: String
     var repo: String
     var num: Int
     var title: String
@@ -145,6 +147,7 @@ enum GitHub {
     private struct CommitNode: Decodable { var commit: Commit }
 
     private struct Node: Decodable {
+        var id: String
         var number: Int
         var title: String
         var url: String
@@ -161,7 +164,7 @@ enum GitHub {
         var labels: List<Name>?
 
         var item: Item {
-            var i = Item(repo: repository.name, num: number, title: title, url: url,
+            var i = Item(node: id, repo: repository.name, num: number, title: title, url: url,
                          who: author?.login ?? "ghost", created: createdAt, updated: updatedAt)
             i.bot = author?.__typename == "Bot"
             i.draft = isDraft ?? false
@@ -184,7 +187,7 @@ enum GitHub {
         var search: Search?
     }
 
-    private static let base = "number title url createdAt updatedAt repository{name} author{__typename login}"
+    private static let base = "id number title url createdAt updatedAt repository{name} author{__typename login}"
 
     private static let prFields = "... on PullRequest{" + base + " isDraft reviewDecision mergeable reviewRequests(first:30){nodes{requestedReviewer{... on User{login}}}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}"
 
@@ -259,6 +262,50 @@ enum GitHub {
             cursor = repos.pageInfo.endCursor
             if !repos.pageInfo.hasNextPage || cursor == nil { return names }
         }
+    }
+
+    // MARK: Codex 리뷰
+
+    private struct Comment: Decodable {
+        var author: Login?
+        var createdAt: Date
+        var url: String
+        var body: String
+    }
+    private struct DatedCommit: Decodable { var committedDate: Date }
+    private struct DatedNode: Decodable { var commit: DatedCommit }
+    private struct Thread: Decodable {
+        var url: String?
+        var author: Login?
+        var commits: List<DatedNode>?
+        var comments: List<Comment>?
+    }
+    private struct ThreadData: Decodable { var nodes: [Thread?] }
+
+    /// PR 주소별 Codex 처리 상태. 댓글 본문이 길어서 열 개씩 읽는다.
+    static func codex(_ items: [Item]) async throws -> [String: CodexState] {
+        let query = "query($ids:[ID!]!){nodes(ids:$ids){... on PullRequest{url author{login} commits(last:1){nodes{commit{committedDate}}} comments(last:40){nodes{author{login} createdAt url body}}}}}"
+        let data = try await graphql(query, ["ids": items.map(\.node)], as: ThreadData.self)
+        var result: [String: CodexState] = [:]
+        for case let thread? in data.nodes {
+            guard let url = thread.url else { continue }
+            let comments = (thread.comments?.nodes ?? []).compactMap { $0 }
+            var state = CodexState()
+            for (index, comment) in comments.enumerated().reversed() {
+                guard let review = CodexReview.parse(comment.body) else { continue }
+                state.review = review
+                state.at = comment.createdAt
+                state.url = comment.url
+                if let commit = thread.commits?.nodes.first.flatMap({ $0 })?.commit {
+                    state.pushed = commit.committedDate > comment.createdAt
+                }
+                let owner = thread.author?.login
+                state.replied = comments[(index + 1)...].contains { $0.author?.login == owner }
+                break
+            }
+            result[url] = state
+        }
+        return result
     }
 
     // MARK: Actions

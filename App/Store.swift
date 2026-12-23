@@ -6,12 +6,14 @@ enum Kind: String, CaseIterable, Identifiable {
     case pr = "PR"
     case issue = "이슈"
     case action = "Actions"
+    case codex = "Codex"
     var id: String { rawValue }
     var tabs: [String] {
         switch self {
         case .pr: return ["리뷰 요청", "내 PR", "팀 전체", "봇"]
         case .issue: return ["내 담당", "내가 작성", "전체"]
         case .action: return ["진행 중", "실패", "내가 실행", "전체"]
+        case .codex: return ["처리 필요", "재리뷰 대기", "지적 없음", "리뷰 전"]
         }
     }
 }
@@ -22,6 +24,7 @@ final class Store: ObservableObject {
     @Published var issues: [IssueList] = []
     @Published var runs: [Run] = []
     @Published var names: [String] = []
+    @Published var codex: [String: CodexState] = [:]
     @Published var at: Date?
     @Published var busy = false
     @Published var error: String?
@@ -37,6 +40,8 @@ final class Store: ObservableObject {
         }
     }
 
+    /// 댓글을 마지막으로 읽은 때의 PR 갱신 시각. 그 뒤 바뀐 PR만 다시 읽는다
+    private var codexRead: [String: Date] = [:]
     private var issuesAt: Date?
     private var issuesFor: Set<String> = []
     private var again = false
@@ -77,6 +82,8 @@ final class Store: ObservableObject {
             runs = []
             names = []
             issuesAt = nil
+            codex = [:]
+            codexRead = [:]
             watch = []
         }
         refresh()
@@ -112,6 +119,7 @@ final class Store: ObservableObject {
         prs = try await GitHub.pullRequests()
         at = Date()
         publish()
+        try await loadCodex()
         // Actions는 저장소마다 따로 물어야 해서, 고른 저장소가 없으면 최근 푸시된 20개만 읽는다
         let repos = watch.isEmpty ? Array(names.prefix(20)) : watch.sorted()
         let result = await readRuns(repos)
@@ -126,6 +134,19 @@ final class Store: ObservableObject {
             issues = try await [assigned, wrote, all]
             issuesFor = scope
             issuesAt = Date()
+        }
+    }
+
+    private func loadCodex() async throws {
+        let open = Set(prs.map(\.url))
+        codex = codex.filter { open.contains($0.key) }
+        codexRead = codexRead.filter { open.contains($0.key) }
+        let changed = prs.filter { !$0.bot && codexRead[$0.url] != $0.updated }
+        for start in stride(from: 0, to: changed.count, by: 10) {
+            let part = Array(changed[start..<min(start + 10, changed.count)])
+            let found = try await GitHub.codex(part)
+            codex.merge(found) { $1 }
+            for item in part where found[item.url] != nil { codexRead[item.url] = item.updated }
         }
     }
 
@@ -183,6 +204,8 @@ final class Store: ObservableObject {
             return issues[tab].rows.filter { watched($0.repo) }
         case .action:
             return []
+        case .codex:
+            return prs.filter { !$0.bot && watched($0.repo) && codex[$0.url]?.step.rawValue == tab }
         }
     }
 
@@ -200,7 +223,7 @@ final class Store: ObservableObject {
 
     func count(_ tab: Int) -> String {
         switch kind {
-        case .pr: return String(items(tab).count)
+        case .pr, .codex: return String(items(tab).count)
         case .action: return String(actions(tab).count)
         case .issue:
             guard tab < issues.count else { return "-" }

@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Test
+        run: swiftc App/Codex.swift tests/main.swift -o "$RUNNER_TEMP/codex-test" && "$RUNNER_TEMP/codex-test"
       - name: Build
         run: |
           set -o pipefail

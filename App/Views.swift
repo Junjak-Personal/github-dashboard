@@ -22,6 +22,7 @@ struct ContentView: View {
     @State private var query = ""
     @State private var repo = ""
     @State private var oldest = false
+    @State private var onlyMine = false
     @State private var picking = false
     @State private var setting = Config.org.isEmpty
     @State private var atLogin = SMAppService.mainApp.status == .enabled
@@ -140,6 +141,9 @@ struct ContentView: View {
             }
             .labelsHidden()
             .frame(maxWidth: 150)
+            if store.kind == .codex {
+                Toggle("내 PR", isOn: $onlyMine).fixedSize()
+            }
             Button {
                 oldest.toggle()
             } label: {
@@ -155,7 +159,8 @@ struct ContentView: View {
     }
 
     private var shownItems: [Item] {
-        let rows = store.items(tab).filter { (repo.isEmpty || $0.repo == repo) && hit("\($0.title) \($0.num) \($0.repo) \($0.who)") }
+        let mine = store.kind == .codex && onlyMine
+        let rows = store.items(tab).filter { (!mine || $0.who == Config.me) && (repo.isEmpty || $0.repo == repo) && hit("\($0.title) \($0.num) \($0.repo) \($0.who)") }
         return rows.sorted { oldest ? $0.created < $1.created : $0.updated > $1.updated }
     }
 
@@ -190,7 +195,10 @@ struct ContentView: View {
                     ForEach(shownRuns) { RunRow(run: $0); Divider() }
                     if shownRuns.isEmpty { empty }
                 } else {
-                    ForEach(shownItems) { ItemRow(item: $0, pr: store.kind == .pr); Divider() }
+                    ForEach(shownItems) { item in
+                        ItemRow(item: item, pr: store.kind != .issue, codex: store.codex[item.url], detail: store.kind == .codex)
+                        Divider()
+                    }
                     if shownItems.isEmpty { empty }
                 }
             }
@@ -275,6 +283,9 @@ struct RowButton<Content: View>: View {
 struct ItemRow: View {
     let item: Item
     let pr: Bool
+    let codex: CodexState?
+    /// Codex 탭에서는 판정과 지적을 펼쳐 보이고, 누르면 리뷰 댓글을 연다
+    let detail: Bool
 
     private var tags: [Tag] {
         let days = max(0, Int(Date().timeIntervalSince(item.created) / 86400))
@@ -290,6 +301,10 @@ struct ItemRow: View {
         case "SUCCESS": t.append(Tag(text: "검사 통과"))
         default: break
         }
+        if let codex, let review = codex.review, !detail {
+            let state = codex.pushed ? "재리뷰 대기" : review.counts.isEmpty ? "지적 없음" : review.counts
+            t.append(Tag(text: "Codex " + review.level.rawValue + " " + state, strong: codex.step == .todo))
+        }
         if item.conflict { t.append(Tag(text: "충돌", hot: true)) }
         if let people = item.assignees {
             t.append(people.isEmpty ? Tag(text: "담당 없음", strong: true) : Tag(text: "담당 " + people.joined(separator: ", ")))
@@ -298,10 +313,31 @@ struct ItemRow: View {
         return t
     }
 
+    private func summary(_ codex: CodexState, _ review: CodexReview) -> [Tag] {
+        var t = [Tag(text: review.level.rawValue + " " + (review.counts.isEmpty ? "지적 없음" : review.counts), strong: true)]
+        if review.leftover > 0 { t.append(Tag(text: "앞 지적 \(review.leftover)건 남음", hot: true)) }
+        if let at = codex.at { t.append(Tag(text: "리뷰 " + ago(at))) }
+        if codex.pushed { t.append(Tag(text: "이후 새 커밋")) }
+        if codex.replied { t.append(Tag(text: "이후 작성자 답글")) }
+        return t
+    }
+
     var body: some View {
-        RowButton(url: item.url) {
+        RowButton(url: (detail ? codex?.url : nil) ?? item.url) {
             Text(item.title).fontWeight(.medium).lineLimit(2)
             TagLine(tags: tags)
+            if detail, let codex, let review = codex.review {
+                TagLine(tags: summary(codex, review))
+                Text(review.verdict).font(.caption).lineLimit(2)
+                ForEach(Array(review.findings.prefix(3).enumerated()), id: \.offset) { _, finding in
+                    TagLine(tags: [Tag(text: finding.severity, hot: ["심각", "높음"].contains(finding.severity)), Tag(text: finding.summary)])
+                        .lineLimit(2)
+                        .padding(.leading, 10)
+                }
+                if review.findings.count > 3 {
+                    Text("외 \(review.findings.count - 3)건").font(.caption).foregroundStyle(.secondary).padding(.leading, 10)
+                }
+            }
         }
     }
 }
