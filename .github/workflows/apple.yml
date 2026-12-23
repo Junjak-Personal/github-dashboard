@@ -10,9 +10,10 @@ concurrency:
   group: apple-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  mac:
+  # Mac 서버 배정이 자주 밀려서 한 대에서 둘 다 빌드한다
+  apps:
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,14 +30,7 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$APP"
           codesign -d --entitlements - "$APP/Contents/PlugIns/GHStatusWidget.appex"
           lipo -archs "$APP/Contents/MacOS/GH Status"
-  phone:
-    runs-on: macos-15
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Build for simulator
+      - name: Build phone app
         run: |
           set -o pipefail
           xcodebuild -project GHStatus.xcodeproj -target GHStatusPhone -configuration Release -sdk iphonesimulator \

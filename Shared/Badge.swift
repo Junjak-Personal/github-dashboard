@@ -78,8 +78,12 @@ struct Flow: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity
         let all = rows(width, subviews)
-        let height = all.reduce(0) { $0 + $1.height } + rowGap * CGFloat(max(0, all.count - 1))
-        let widest = all.map { row in row.items.reduce(0) { $0 + $1.size.width } + gap * CGFloat(max(0, row.items.count - 1)) }.max() ?? 0
+        var height = rowGap * CGFloat(max(0, all.count - 1))
+        var widest: CGFloat = 0
+        for row in all {
+            height += row.height
+            widest = max(widest, row.items.reduce(gap * CGFloat(row.items.count - 1)) { $0 + $1.size.width })
+        }
         return CGSize(width: width.isFinite ? width : widest, height: height)
     }
 
