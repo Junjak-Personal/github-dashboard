@@ -171,6 +171,9 @@ namespace GHStatus
             await Task.Delay(1500);
             using (var file = File.Create(capture![1]))
                 await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, file);
+            // 화면 글자와, 가로로 넘친 폭을 함께 남겨 검사가 읽게 한다
+            var text = await view.CoreWebView2.ExecuteScriptAsync("document.documentElement.scrollWidth - innerWidth + '\\n' + document.body.innerText");
+            File.WriteAllText(capture[1] + ".txt", json.Deserialize<string>(text));
             quitting = true;
             Close();
         }
