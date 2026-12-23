@@ -23,8 +23,8 @@ extension CodexState {
         guard let review else { return [] }
         var t = [Tag(text: "Codex " + review.label, tone: tone)]
         if replied { t.append(Tag(text: "댓글 달림", tone: .blue)) }
+        else if !clean { t.append(Tag(text: "댓글 없음", tone: .red)) }
         if pushed { t.append(Tag(text: "수정 올림, 재리뷰 대기", tone: .purple)) }
-        if !replied && !pushed && step == .todo { t.append(Tag(text: "대응 전", tone: .red)) }
         return t
     }
 }

@@ -68,7 +68,7 @@ check(states[pulls[0].url]?.replied == true, "작성자 답글")
 check(states[pulls[1].url]?.step == .waiting, "새 커밋이면 재리뷰 대기")
 check(states[pulls[0].url]?.tags.map(\.text) == ["Codex 높음 1", "댓글 달림"], "댓글 표식")
 check(states[pulls[1].url]?.tags.last?.tone == .purple, "수정 올림 표식")
-check(CodexState(review: review).tags.map(\.text) == ["Codex 높음 1 · 중간 2", "대응 전"], "대응 전 표식")
+check(CodexState(review: review).tags.map(\.text) == ["Codex 높음 1 · 중간 2", "댓글 없음"], "댓글 없음 표식")
 check(pulls[0].states(nil).map(\.text) == ["검사 실패", "충돌"], "PR 상태 표식")
 
 let runs = await GitHub.runs("app") ?? []

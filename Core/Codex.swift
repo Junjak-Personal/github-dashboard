@@ -86,9 +86,15 @@ struct CodexState: Hashable {
     /// 마지막 리뷰 뒤에 작성자가 댓글을 남겼다
     var replied = false
 
+    /// 마지막 리뷰에 남은 지적이 없다
+    var clean: Bool {
+        guard let review else { return false }
+        return review.level == .green && review.findings.isEmpty && review.leftover == 0
+    }
+
     var step: Step {
-        guard let review else { return .none }
+        guard review != nil else { return .none }
         if pushed { return .waiting }
-        return review.level == .green && review.findings.isEmpty && review.leftover == 0 ? .clean : .todo
+        return clean ? .clean : .todo
     }
 }
