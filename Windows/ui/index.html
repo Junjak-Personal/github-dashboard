@@ -119,6 +119,11 @@ h2{font-size:16px;margin:10px 0 6px}
 .ghead{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--line)}.ghead h2{margin:0;font-size:19px}#guideBody{overflow-y:auto;padding:4px 20px 24px;overscroll-behavior:contain}
 #guide h3{font-size:15px;margin:22px 0 8px}#guide p{margin:0}#guide dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:9px 16px;margin:0;font-size:14px;align-items:baseline}#guide .tags{grid-template-columns:230px minmax(0,1fr)}#guide .dots{grid-template-columns:14px minmax(0,1fr)}#guide dt{font-weight:600}#guide dd{margin:0}
 @media(max-width:600px){#guide dl,#guide .tags{grid-template-columns:minmax(0,1fr);gap:3px}#guide dd{margin-bottom:9px}#guide .dots{grid-template-columns:14px minmax(0,1fr);gap:9px 12px}#guide .dots dd{margin:0}}
+.ord{display:flex;align-items:center;gap:6px;min-height:36px;padding:0 6px 0 10px;border-radius:8px;font-size:13px;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;position:relative}.ord span{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ord.fixed{font-weight:600;background:color-mix(in srgb,var(--ink) 7%,transparent)}.ord.last{margin-bottom:10px}.ord.last::after{content:"";position:absolute;left:0;right:0;bottom:-8px;border-bottom:1px dashed var(--bar)}
+.bars .ord span:nth-child(2){text-align:left;font-weight:inherit}
+.ord button{display:block;width:26px;min-height:26px;padding:0;text-align:center;border-radius:6px;font-size:14px}.ord button:disabled{opacity:.25}.ord button:hover:enabled{background:color-mix(in srgb,var(--ink) 14%,transparent)}
+.grip{flex:none;width:8px;height:14px;background:radial-gradient(circle,var(--mute) 1.2px,transparent 1.5px) 0 0/4px 5px!important;border-radius:0!important}.held{opacity:.45}.ord.before{box-shadow:0 -2px 0 light-dark(#1858b8,#7db4ff)}.ord.after{box-shadow:0 2px 0 light-dark(#1858b8,#7db4ff)}
+.star{color:light-dark(#7d5200,#f2c14e);margin-right:5px}
 </style>
 </head>
 <body>
@@ -178,7 +183,7 @@ h2{font-size:16px;margin:10px 0 6px}
   <ul id="list"></ul>
  </main>
  <aside class="side">
-  <section class="panel"><div class="hd"><h2>저장소별</h2><button type="button" id="barAll">전체 선택</button><button type="button" id="barNone">전체 취소</button></div><p class="hint">드래그로 여러 개를 고릅니다.</p><div class="bars" id="byRepo"></div></section>
+  <section class="panel"><div class="hd"><h2>저장소별</h2><button type="button" id="barOrder" aria-pressed="false">순서</button><button type="button" id="barAll">전체 선택</button><button type="button" id="barNone">전체 취소</button></div><p class="hint" id="barHint">드래그로 여러 개를 고릅니다.</p><div class="bars" id="byRepo"></div></section>
   <section class="panel" id="whoBox"><h2 id="whoName">작성자별</h2><div class="bars" id="byWho"></div></section>
  </aside>
 </div>
@@ -224,7 +229,7 @@ const TABS = {
 const silent = c => !!c?.review && !c.replied && !(c.review.level === "🟢" && !c.review.found.length && !c.review.left);
 const tabsOf = () => st.kind === "proj" ? board.cols.map(c => [c, c]) : TABS[st.kind];
 const KINDS = Object.keys(TABS), RUN_REPOS = 20;
-const st = Object.assign({ kind: "pr", tabs: { pr: "review", issue: "mine", codex: "todo" }, watch: [], repos: [], sort: "new", draft: false, pin: false },
+const st = Object.assign({ kind: "pr", tabs: { pr: "review", issue: "mine", codex: "todo" }, watch: [], repos: [], order: [], sort: "new", draft: false, pin: false },
   read(localStorage, "pr-view"), { q: "", who: "" }, read(sessionStorage, "pr-filter"));
 st.tabs = { mile: "all", deploy: "all", action: "run", codex: "todo", ...st.tabs };
 let prs = null, issues = null, runs = null, names = read(localStorage, "pr-repos") || [];
@@ -277,11 +282,17 @@ function visible() {
 function bars(box, key) {
   const tab = st.tabs[st.kind];
   const rows = count(key === "repo" ? rowsOf(tab, true).filter(p => !st.who || p.who === st.who) : rowsOf(tab), key), max = rows[0]?.[1] || 1;
+  if (key === "repo") {
+    for (const n of st.order) if (watched(n) && !rows.some(r => r[0] === n)) rows.push([n, 0]);
+    rows.sort((a, b) => byPlace(a[0], b[0]));
+  }
   box.replaceChildren(...rows.map(([n, c]) => {
     const b = el("button"), i = el("i");
     b.type = "button"; b.title = n; b.setAttribute("aria-pressed", key === "repo" ? st.repos.includes(n) : st.who === n);
     i.style.width = c / max * 100 + "%";
-    b.append(el("span", "", n), el("span", "", c), i);
+    const label = el("span", "", n);
+    if (key === "repo" && st.order.includes(n)) label.prepend(el("b", "star", "★"));
+    b.append(label, el("span", "", c), i);
     if (key === "repo") b.dataset.repo = n;
     b.onclick = () => { if (key === "repo") { toggle(n); [...box.children].find(x => x.dataset.repo === n)?.focus(); } else { st.who = st.who === n ? "" : n; draw(); } };
     return b;
@@ -327,6 +338,7 @@ function dragSelect(area, box, key) {
     choose(picked, key);
   };
   area.addEventListener("pointerdown", e => {
+    if (ordering && key === "repos") return;
     const hit = e.target.closest("[data-repo]");
     if (e.button || !e.isPrimary || (!hit && (e.target.closest("button,input,select,.tools") || e.offsetX > e.target.clientWidth))) return;
     from = hit ? rows().indexOf(hit) : nearest(e.clientX, e.clientY);
@@ -351,7 +363,7 @@ function picker() {
   const q = $("rq").value.trim().toLowerCase();
   const list = [...new Set([...names, ...(prs?.prs || []).map(p => p.repo), ...(issues ? Object.values(issues.views).flatMap(v => v.rows.map(p => p.repo)) : []), ...st.watch])]
     .filter(n => n.toLowerCase().includes(q))
-    .sort((a, b) => first.includes(b) - first.includes(a) || a.toLowerCase().localeCompare(b.toLowerCase()));
+    .sort((a, b) => first.includes(b) - first.includes(a) || byPlace(a, b) || a.toLowerCase().localeCompare(b.toLowerCase()));
   const held = document.activeElement?.closest?.("#repos [data-repo]")?.dataset.repo, y = $("repos").scrollTop;
   $("repos").replaceChildren(...list.map(n => {
     const l = el("label"), c = el("input"), yes = st.watch.includes(n);
@@ -510,7 +522,10 @@ function draw() {
   }
   const rows = visible();
   $("list").replaceChildren(...(rows.length ? mile ? mileRows(rows) : rows.map(row) : [el("li", "empty", { pr: "조건에 맞는 PR이 없습니다", issue: "조건에 맞는 이슈가 없습니다", action: "조건에 맞는 실행이 없습니다", deploy: "조건에 맞는 배포가 없습니다", mile: "조건에 맞는 마일스톤이 없습니다", proj: "조건에 맞는 항목이 없습니다", codex: "조건에 맞는 PR이 없습니다" }[st.kind])]));
-  bars($("byRepo"), "repo"); bars($("byWho"), "who");
+  $("barOrder").textContent = ordering ? "완료" : "순서"; $("barOrder").setAttribute("aria-pressed", ordering);
+  $("barAll").hidden = $("barNone").hidden = ordering;
+  $("barHint").textContent = ordering ? "끌거나 ☆를 눌러 점선 위에 두면 늘 맨 위에 나옵니다." : "드래그로 여러 개를 고릅니다.";
+  if (ordering) orderRows($("byRepo")); else bars($("byRepo"), "repo"); bars($("byWho"), "who");
   // 보는 조건이 바뀌면 목록을 맨 위로, 자동 갱신이면 보던 자리 그대로
   const now = JSON.stringify([st.kind, tab, st.watch, st.repos, st.who, st.q, st.sort, st.draft]);
   if (now !== shown) { shown = now; $("list").scrollTop = 0; }
@@ -567,6 +582,7 @@ const USE = [
   ["마일스톤, 프로젝트", "마일스톤은 저장소별 진행률입니다. 프로젝트는 고른 프로젝트를 상태별로 나눠 보여 줍니다."],
   ["Actions, 배포", "Actions는 돌고 있는 작업과 지금 단계, 배포는 배포 워크플로마다 마지막 실행 하나입니다."],
   ["불러올 저장소", "여기서 고른 저장소만 모든 탭에 나오고 다음에도 기억합니다. 줄을 따라 끌면 여러 개를 한 번에 고릅니다."],
+  ["저장소 순서", "저장소별 옆의 순서를 누르고, 저장소를 끌거나 ☆를 눌러 점선 위로 올리면 맨 위에 고정됩니다. 마일스톤과 불러올 저장소 목록에도 같은 순서로 나옵니다."],
   ["저장소별, 작성자별", "보고 있는 목록만 잠깐 좁힙니다. 다시 누르면 풀립니다."],
   ["갱신", "바뀐 PR은 1분, 도는 중인 리뷰는 15초, 전체는 5분마다 새로 읽습니다. 지금 갱신을 누르면 바로 읽습니다."],
 ];
@@ -594,6 +610,62 @@ function guide() {
 $("help").onclick = guide;
 $("guideClose").onclick = () => $("guide").close();
 $("guide").onclick = e => { if (e.target === $("guide")) $("guide").close(); }; // 바깥을 누르면 닫는다
+/* ---- 저장소 순서: 고정한 저장소(st.order)가 어디서나 정한 순서대로 맨 위에 온다 ---- */
+let ordering = false, moving = false;
+const place = n => { const i = st.order.indexOf(n); return i < 0 ? Infinity : i; };
+const byPlace = (a, b) => { const x = place(a), y = place(b); return x === y ? 0 : x - y; };
+function putAt(n, at) { // at이 고정 칸 안이면 그 자리에 넣고, 밖이면 고정을 푼다
+  const rest = st.order.filter(x => x !== n);
+  if (at <= rest.length) rest.splice(at, 0, n);
+  st.order = rest; draw(); if (!$("picker").hidden) picker();
+}
+function orderRows(box) {
+  if (moving) return;
+  const n = Object.fromEntries(count(rowsOf(st.tabs[st.kind], true), "repo")), y = box.scrollTop, focus = document.activeElement?.dataset?.act;
+  const list = [...new Set([...st.order, ...names, ...Object.keys(n)])].sort((a, b) => byPlace(a, b) || (n[b] || 0) - (n[a] || 0) || a.localeCompare(b));
+  box.replaceChildren(...list.map((name, i) => {
+    const fixed = st.order.includes(name), d = el("div", "ord" + (fixed ? " fixed" : "") + (i === st.order.length - 1 ? " last" : "")), say = el("span", "", name);
+    const add = (act, text, label, at, off) => {
+      const b = el("button", "", text);
+      b.type = "button"; b.title = label; b.setAttribute("aria-label", name + " " + label); b.dataset.act = act + " " + name; b.disabled = !!off;
+      b.onclick = () => putAt(name, at); d.append(b);
+    };
+    d.dataset.order = name; say.title = name; d.append(el("i", "grip"), say);
+    if (fixed) { add("up", "↑", "위로", i - 1, !i); add("down", "↓", "아래로", i + 1, i === st.order.length - 1); }
+    add("pin", fixed ? "★" : "☆", fixed ? "고정 풀기" : "맨 위에 고정", fixed ? Infinity : st.order.length);
+    return d;
+  }));
+  box.scrollTop = y;
+  if (focus) [...box.querySelectorAll("button")].find(b => b.dataset.act === focus)?.focus({ preventScroll: true });
+}
+function dragOrder(box) {
+  let row, id, to;
+  const clear = () => box.querySelectorAll(".before,.after").forEach(x => x.classList.remove("before", "after"));
+  const move = e => {
+    if (e.pointerId !== id) return;
+    const r = box.getBoundingClientRect(), all = [...box.children];
+    if (e.clientY > r.bottom - 24) box.scrollTop += 10; else if (e.clientY < r.top + 24) box.scrollTop -= 10;
+    const at = all.findIndex(x => { const b = x.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; });
+    clear();
+    if (at < 0) all.at(-1).classList.add("after"); else all[at].classList.add("before");
+    to = (at < 0 ? all : all.slice(0, at)).filter(x => x !== row).length;
+  };
+  const end = e => {
+    if (e.pointerId !== id) return;
+    removeEventListener("pointermove", move, true); removeEventListener("pointerup", end, true); removeEventListener("pointercancel", end, true);
+    const name = row.dataset.order, go = e.type === "pointerup" && to != null;
+    clear(); row.classList.remove("held"); moving = false; id = null;
+    if (go) putAt(name, to); else draw();
+  };
+  box.addEventListener("pointerdown", e => {
+    const hit = e.target.closest("[data-order]");
+    if (!hit || e.button || !e.isPrimary || e.target.closest("button")) return;
+    e.preventDefault(); row = hit; id = e.pointerId; to = null; moving = true; row.classList.add("held");
+    addEventListener("pointermove", move, true); addEventListener("pointerup", end, true); addEventListener("pointercancel", end, true);
+  });
+}
+$("barOrder").onclick = () => { ordering = !ordering; draw(); if (ordering && !names.length && live) loadNames().then(() => names.length && draw(), console.warn); };
+dragOrder($("byRepo"));
 const synced = ["proj", "who", "sort"].map(id => {
   const s = $(id), box = el("div", "dd " + id), b = el("button", "btn"), list = el("ul"), label = s.getAttribute("aria-label");
   s.hidden = true; s.after(box); box.append(b, list);
@@ -983,7 +1055,7 @@ const left = m => m.due ? Math.ceil((Date.parse(m.due) - Date.now()) / DAY) : In
 /* 저장소별로 묶어서, 남은 이슈가 많은 저장소부터 */
 function mileRows(rows) {
   const sum = rows.reduce((a, m) => (a[m.repo] = (a[m.repo] || 0) + m.open, a), {}), out = [];
-  rows.sort((a, b) => sum[b.repo] - sum[a.repo] || a.repo.localeCompare(b.repo) || a.title.localeCompare(b.title, "ko", { numeric: true }));
+  rows.sort((a, b) => byPlace(a.repo, b.repo) || sum[b.repo] - sum[a.repo] || a.repo.localeCompare(b.repo) || a.title.localeCompare(b.title, "ko", { numeric: true }));
   let repo;
   for (const m of rows) {
     if (m.repo !== repo) {
