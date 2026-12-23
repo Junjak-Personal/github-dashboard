@@ -114,6 +114,7 @@ h2{font-size:16px;margin:10px 0 6px}
 .act{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute)}.act button{border:1px solid var(--bar);border-radius:7px;background:none;font-size:13px;min-height:30px;padding:0 10px;white-space:nowrap}.act button:hover{background:color-mix(in srgb,var(--ink) 10%,transparent)}.act .sure{background:var(--on);color:var(--onink);font-weight:600}.act button:disabled{opacity:.55;cursor:default}
 @media(max-width:700px){#list li.has-act{grid-template-columns:minmax(0,1fr)}.act{padding-bottom:10px}}
 .going::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;animation:beat 1.1s ease-in-out infinite alternate}@keyframes beat{to{opacity:.2}}@media(prefers-reduced-motion:reduce){.going::before{animation:none}}
+.breathe{animation:breathe 1.6s ease-in-out infinite alternate}@keyframes breathe{from{opacity:1;transform:scale(1.1)}to{opacity:.3;transform:scale(.75)}}@media(prefers-reduced-motion:reduce){.breathe{animation:none}}
 </style>
 </head>
 <body>
@@ -407,8 +408,8 @@ function row(p) {
   let title = el("div", "t", p.title);
   if (pull && !p.bot) {
     title = el("div", "t has");
-    const dot = el("i", "dot " + (r ? LEVEL[r.level] : "none"));
-    dot.title = r ? "Codex 최근 판정" : "Codex 리뷰 없음";
+    const dot = el("i", "dot " + (running(p) ? "gray breathe" : r ? LEVEL[r.level] : "none"));
+    dot.title = running(p) ? "Codex 리뷰 도는 중" : r ? "Codex 최근 판정" : "Codex 리뷰 없음";
     title.append(dot, el("span", "", p.title));
   }
   a.append(title);
