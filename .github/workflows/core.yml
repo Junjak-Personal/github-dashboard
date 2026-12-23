@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["App/Transport.swift", "Core/**", "tests/*.swift", ".github/workflows/core.yml"]
+    paths: ["App/Transport.swift", "Core/**", "Shared/Tag.swift", "tests/*.swift", ".github/workflows/core.yml"]
 permissions:
   contents: read
 concurrency:
@@ -20,6 +20,6 @@ jobs:
       - name: Test
         run: |
           swift --version
-          swiftc Core/Codex.swift Core/Config.swift Core/GitHub.swift tests/*.swift -o "$RUNNER_TEMP/core-test"
+          swiftc Core/Codex.swift Core/Config.swift Core/GitHub.swift Core/Tags.swift Shared/Tag.swift tests/*.swift -o "$RUNNER_TEMP/core-test"
           "$RUNNER_TEMP/core-test"
-          swiftc -typecheck Core/Codex.swift Core/Config.swift Core/GitHub.swift App/Transport.swift
+          swiftc -typecheck Core/Codex.swift Core/Config.swift Core/GitHub.swift Core/Tags.swift Shared/Tag.swift App/Transport.swift

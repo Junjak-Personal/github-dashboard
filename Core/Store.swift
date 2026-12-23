@@ -246,14 +246,26 @@ final class Store: ObservableObject {
     private func publish() {
         #if os(macOS)
         guard let at else { return }
-        let asked = prs.filter { $0.asked && watched($0.repo) }.sorted { $0.updated > $1.updated }
+        let shown = prs.filter { watched($0.repo) }.sorted { $0.updated > $1.updated }
+        func group(_ id: String, _ name: String, _ rows: [Item]) -> Status.Group {
+            let lines = rows.prefix(12).map { item in
+                Status.Line(repo: item.repo, num: item.num, title: item.title, url: item.url, who: item.who,
+                            level: codex[item.url]?.tone, tags: item.states(codex[item.url]))
+            }
+            return Status.Group(id: id, name: name, count: rows.count, lines: lines)
+        }
         let status = Status(
             at: at,
-            review: asked.count,
-            mine: prs.filter { $0.who == Config.me && watched($0.repo) }.count,
+            review: reviewCount,
+            mine: shown.filter { $0.who == Config.me }.count,
             running: runs.filter { $0.going && watched($0.repo) }.count,
             failed: runs.filter { $0.bad && $0.last && watched($0.repo) }.count,
-            lines: asked.prefix(6).map { Status.Line(repo: $0.repo, num: $0.num, title: $0.title, url: $0.url) }
+            groups: [
+                group("review", "리뷰 요청", shown.filter(\.asked)),
+                group("mine", "내 PR", shown.filter { $0.who == Config.me }),
+                group("team", "팀 전체", shown.filter { !$0.bot }),
+                group("codex", "Codex 대응", shown.filter { !$0.bot && codex[$0.url]?.step == .todo }),
+            ]
         )
         var old = Status.read() ?? .empty
         old.at = at

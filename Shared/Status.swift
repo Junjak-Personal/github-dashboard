@@ -7,15 +7,26 @@ struct Status: Codable, Equatable {
         var num: Int
         var title: String
         var url: String
+        var who: String
+        /// Codex 최근 판정 색. 리뷰가 없으면 nil
+        var level: Tone?
+        var tags: [Tag]
+    }
+    /// 위젯 위쪽의 칸 하나
+    struct Group: Codable, Equatable, Identifiable {
+        var id: String
+        var name: String
+        var count: Int
+        var lines: [Line]
     }
     var at: Date
     var review: Int
     var mine: Int
     var running: Int
     var failed: Int
-    var lines: [Line]
+    var groups: [Group]
 
-    static let empty = Status(at: .distantPast, review: 0, mine: 0, running: 0, failed: 0, lines: [])
+    static let empty = Status(at: .distantPast, review: 0, mine: 0, running: 0, failed: 0, groups: [])
 
     /// 샌드박스 안의 위젯에서도 실제 홈 폴더를 가리키도록 getpwuid를 쓴다.
     static var file: URL {
