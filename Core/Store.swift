@@ -22,6 +22,8 @@ enum Kind: String, CaseIterable, Identifiable {
 
 @MainActor
 final class Store: ObservableObject {
+    static let shared = Store()
+
     @Published var prs: [Item] = []
     @Published var issues: [IssueList] = []
     @Published var runs: [Run] = []
@@ -283,6 +285,7 @@ final class Store: ObservableObject {
 struct Lens {
     var query = ""
     var repo = ""
+    var who = ""
     var oldest = false
     var onlyMine = false
 
@@ -302,6 +305,7 @@ extension Store {
         let mine = kind == .codex && lens.onlyMine
         let rows = items(tab).filter { item in
             if mine && item.who != Config.me { return false }
+            if !lens.who.isEmpty && item.who != lens.who { return false }
             if !lens.repo.isEmpty && item.repo != lens.repo { return false }
             return lens.hit("\(item.title) \(item.num) \(item.repo) \(item.who)")
         }
@@ -311,6 +315,7 @@ extension Store {
     func actions(_ tab: Int, _ lens: Lens) -> [Run] {
         let rows = actions(tab).filter { run in
             if !lens.repo.isEmpty && run.repo != lens.repo { return false }
+            if !lens.who.isEmpty && run.who != lens.who { return false }
             return lens.hit("\(run.title ?? "") \(run.num) \(run.repo) \(run.who) \(run.flow ?? "")")
         }
         return rows.sorted { a, b in

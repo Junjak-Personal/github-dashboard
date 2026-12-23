@@ -1,6 +1,10 @@
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Desk.restore()
+    }
+
     /// 위젯에서 누른 항목을 브라우저로 연다
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls where url.scheme == "ghstatus" {
@@ -13,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct GHStatusApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @StateObject private var store = Store()
+    @StateObject private var store = Store.shared
 
     var body: some Scene {
         MenuBarExtra {

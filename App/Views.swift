@@ -14,6 +14,7 @@ struct ContentView: View {
     @State private var lens = Lens()
     @State private var picking = false
     @State private var setting = Config.org.isEmpty
+    @State private var desk = Desk.on
     @State private var atLogin = SMAppService.mainApp.status == .enabled
 
     private var tab: Int { tabs[store.kind] ?? 0 }
@@ -36,10 +37,15 @@ struct ContentView: View {
                 kinds
                 counts
                 tools
-                list
+                GeometryReader { space in
+                    HStack(alignment: .top, spacing: 14) {
+                        list
+                        if space.size.width > 760 { side.frame(width: 290) }
+                    }
+                }
             }
         }
-        .onChange(of: store.kind) { _, _ in lens.repo = "" }
+        .onChange(of: store.kind) { _, _ in lens.repo = ""; lens.who = "" }
         .padding(12)
         .frame(minWidth: 400, idealWidth: 440, minHeight: 460, idealHeight: 620)
     }
@@ -73,6 +79,7 @@ struct ContentView: View {
                         NSApp.activate(ignoringOtherApps: true)
                     }
                 }
+                Toggle("바탕화면에 크게 고정", isOn: $desk)
                 Button("설정") { setting = true }
                 Toggle("로그인할 때 자동 실행", isOn: $atLogin)
                 Divider()
@@ -82,6 +89,10 @@ struct ContentView: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
+        }
+        .onAppear { desk = Desk.on }
+        .onChange(of: desk) { _, on in
+            if on != Desk.on { Desk.on = on }
         }
         .onChange(of: atLogin) { _, on in
             do {
@@ -111,6 +122,7 @@ struct ContentView: View {
                 CountTab(name: name, count: store.count(index), on: index == tab) {
                     tabs[store.kind] = index
                     lens.repo = ""
+                    lens.who = ""
                 }
             }
         }
@@ -134,6 +146,19 @@ struct ContentView: View {
                 Image(systemName: lens.oldest ? "arrow.up" : "arrow.down")
             }
             .help(lens.oldest ? "오래된 순. 누르면 최근 순" : "최근 순. 누르면 오래된 순")
+        }
+    }
+
+    private var side: some View {
+        // 자기 막대를 고른 뒤에도 나머지를 볼 수 있게, 각 막대는 자기 조건을 뺀 목록으로 센다
+        var anyRepo = lens
+        anyRepo.repo = ""
+        var anyWho = lens
+        anyWho.who = ""
+        let runs = store.kind == .action
+        return VStack(spacing: 12) {
+            Bars(title: "저장소별", names: runs ? store.actions(tab, anyRepo).map(\.repo) : store.items(tab, anyRepo).map(\.repo), picked: $lens.repo)
+            Bars(title: "작성자별", names: runs ? store.actions(tab, anyWho).map(\.who) : store.items(tab, anyWho).map(\.who), picked: $lens.who)
         }
     }
 
