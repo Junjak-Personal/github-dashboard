@@ -10,7 +10,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI Variable Text","Segoe UI","Malgun Gothic",sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Segoe UI Variable Text","Segoe UI","Malgun Gothic",sans-serif;overflow-x:clip}
 button,select,input{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid light-dark(#1858b8,#7db4ff);outline-offset:2px}
@@ -205,16 +205,20 @@ const DAY = 864e5, CAP = 300;
 const $ = id => document.getElementById(id);
 const read = (s, k) => { try { return JSON.parse(s.getItem(k)); } catch { return null; } };
 const save = (s, k, v) => { try { s.setItem(k, JSON.stringify(v)); } catch {} };
-/* 트레이 앱(Program.cs)과 주고받는 통로. gh 실행, 트레이 표시, 창 고정만 맡긴다 */
+/* Mac 앱(App/Screen.swift), 윈도우 앱(Windows/Program.cs)과 주고받는 통로. gh 실행, 메뉴 막대나 트레이 표시, 알림, 창 고정만 맡긴다 */
+const mac = window.webkit?.messageHandlers?.host;
+/* Mac 앱을 처음 켰을 때: 전에 쓰던 화면의 설정과 저장소 순서를 가져온다 */
+if (window.fromOld?.settings && !read(localStorage, "settings")) { save(localStorage, "settings", fromOld.settings); save(localStorage, "pr-view", fromOld.view || {}); }
 const host = (() => {
-  const view = window.chrome?.webview, wait = new Map(); let id = 0;
-  view?.addEventListener("message", e => {
-    const m = e.data;
+  const view = mac || window.chrome?.webview, wait = new Map(); let id = 0;
+  const hear = m => {
     if (m.op === "tick") tick(); else if (m.op === "refresh") load();
     else { wait.get(m.id)?.(m); wait.delete(m.id); }
-  });
+  };
+  if (mac) window.fromApp = hear; else view?.addEventListener("message", e => hear(e.data));
   const post = m => view?.postMessage(JSON.stringify(m));
-  return { on: !!view, post, review: (repo, num, team, must) => new Promise(done => { wait.set(++id, done); post({ op: "review", id, repo, num, team, must }); }), gh: (path, input) => new Promise(done => { wait.set(++id, done); post({ op: "gh", id, path, input }); }) };
+  const call = (op, m) => new Promise(done => { wait.set(++id, done); post({ op, id, ...m }); });
+  return { on: !!view, post, allow: () => call("allow"), review: (repo, num, team, must) => call("review", { repo, num, team, must }), gh: (path, input) => call("gh", { path, input }) };
 })();
 const OK_ORG = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 const basic = () => ({ name: "", theme: "", size: 1, dense: false, off: [], start: "", wait: 2, age: 7, tell: [], count: "ask", every: 5, org: "" });
@@ -695,7 +699,7 @@ const PREFS = [
   ]],
   ["알림과 갱신", [
     { k: "tell", name: "알림", why: "켠 뒤에 새로 생긴 것만 알립니다.", many: true, of: [["ask", "새 리뷰 요청"], ["codex", "Codex 리뷰 끝남"], ["ci", "내 PR 검사 실패"]] },
-    { k: "count", name: "트레이 숫자", of: [["ask", "리뷰 요청"], ["reply", "댓글 필요한 내 PR"], ["", "없음"]] },
+    { k: "count", name: mac ? "메뉴 막대 숫자" : "트레이 숫자", of: [["ask", "리뷰 요청"], ["reply", "댓글 필요한 내 PR"], ["", "없음"]] },
     { k: "every", name: "전체 갱신 주기", why: "바뀐 PR은 이 값과 상관없이 1분마다 읽습니다.", of: [3, 5, 10, 30].map(n => [n, n + "분"]) },
   ]],
   ["GitHub", [
@@ -708,7 +712,7 @@ function wear() { // 값을 화면에 입힌다
   const root = document.documentElement;
   $("title").textContent = document.title = cfg.name || "GH Status";
   if (cfg.theme || FACE) root.dataset.theme = cfg.theme || FACE; else delete root.dataset.theme;
-  root.style.setProperty("--z", cfg.size); root.classList.toggle("dense", cfg.dense);
+  if (mac) host.post({ op: "zoom", size: cfg.size }); else root.style.setProperty("--z", cfg.size); root.classList.toggle("dense", cfg.dense);
   EVERY = cfg.every * 6e4;
   for (const k of KINDS) $("kind-" + k).hidden = cfg.off.includes(k);
   if (cfg.off.includes(st.kind)) st.kind = KINDS.find(k => !cfg.off.includes(k)) || "pr";
@@ -802,7 +806,7 @@ function badge() {
   return { what, list: prs.prs.filter(p => pick(p) && watched(p.repo)).sort((a, b) => b.updated.localeCompare(a.updated)) };
 }
 const tell = text => host.post({ op: "notify", text: text.slice(0, 200) });
-const allowTell = async () => "";
+const allowTell = async () => mac && (await host.allow()).code ? "Mac에서 알림이 꺼져 있습니다. 시스템 설정의 알림에서 GH Status를 허용한 뒤 다시 켜 주세요." : "";
 const pace = () => {}; // 앱이 1분마다 부르는 tick()이 주기를 본다
 const synced = ["proj", "who", "sort"].map(id => {
   const s = $(id), box = el("div", "dd " + id), b = el("button", "btn"), list = el("ul"), label = s.getAttribute("aria-label");
@@ -881,7 +885,7 @@ const asIssue = n => ({ ...base(n), to: n.assignees.nodes.map(a => a.login), lab
 
 async function gh(query, variables) {
   const r = await host.gh("graphql", JSON.stringify({ query, variables }));
-  if (r.code === 127) throw new Error("GitHub CLI(gh)를 찾지 못했습니다. 터미널에서 winget install GitHub.cli 다음 gh auth login을 실행해 주세요.");
+  if (r.code === 127) throw new Error("GitHub CLI(gh)를 찾지 못했습니다. 터미널에서 " + (mac ? "brew install gh" : "winget install GitHub.cli") + " 다음 gh auth login을 실행해 주세요.");
   let j = null; try { j = JSON.parse(r.stdout); } catch {}
   if (!j?.data) throw new Error(/auth login|not logged|401/i.test(r.stderr)
     ? "gh에 로그인되어 있지 않습니다. 터미널에서 gh auth login을 실행해 주세요."
@@ -1258,6 +1262,7 @@ function tick() {
   when();
   if (busy || !ORG) return;
   if (!prs || Date.now() - (prs.full || 0) > EVERY - 5e3) return load();
+  if (document.hidden && cfg.tell.length && Date.now() - Date.parse(prs.at) > 7e4) return recent().catch(console.warn);
   if (!live || !runs || st.kind !== "action") return;
   const going = [...new Set(runs.rows.filter(p => p.state !== "completed" && watched(p.repo)).map(p => p.repo))];
   if (going.length) loadRuns(going).then(() => st.kind === "action" && draw(), console.error);

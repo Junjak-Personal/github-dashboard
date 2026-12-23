@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -59,9 +60,8 @@ namespace GHStatus
             Text = "GH Status";
             AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.Manual;
-            ShowInTaskbar = false;
             MinimumSize = new Size(360, 420);
-            Size = new Size(480, 720);
+            Size = new Size(1180, 820);
             Controls.Add(view);
 
             var startup = new ToolStripMenuItem("로그인할 때 자동 실행") { Checked = StartsAtLogin() };
@@ -83,8 +83,9 @@ namespace GHStatus
         {
             base.OnLoad(e);
             var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            Height = Math.Min(Height, area.Height - 24);
-            Location = new Point(area.Right - Width - 12, area.Bottom - Height - 12);
+            Size = new Size(Math.Min(Width, area.Width - 24), Math.Min(Height, area.Height - 24));
+            Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
+            if (capture == null) Recall();
             try
             {
                 await Start();
@@ -196,6 +197,26 @@ namespace GHStatus
             Activate();
         }
 
+        // 옮긴 자리와 크기를 기억한다
+        static string Place => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GHStatus", "window.txt");
+
+        void Recall()
+        {
+            try
+            {
+                if (File.Exists(Place) && new RectangleConverter().ConvertFromInvariantString(File.ReadAllText(Place)) is Rectangle old
+                    && Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(old))) Bounds = old;
+            }
+            catch (Exception e) when (e is IOException || e is ArgumentException || e is NotSupportedException || e is UnauthorizedAccessException) { }
+        }
+
+        void Remember()
+        {
+            if (capture != null || WindowState != FormWindowState.Normal) return;
+            try { File.WriteAllText(Place, new RectangleConverter().ConvertToInvariantString(Bounds)); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+        }
+
         void Toggle()
         {
             if (Visible && WindowState != FormWindowState.Minimized) Hide(); else Open();
@@ -203,6 +224,7 @@ namespace GHStatus
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            Remember();
             if (!quitting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); return; }
             tray.Visible = false;
             base.OnFormClosing(e);

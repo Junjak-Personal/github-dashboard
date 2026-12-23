@@ -30,7 +30,7 @@ extension CodexState {
 }
 
 extension Item {
-    /// 색이 붙는 상태. 위젯과 앱이 같이 쓴다
+    /// 색이 붙는 상태
     func states(_ codex: CodexState?) -> [Tag] {
         var t: [Tag] = codex?.tags ?? []
         switch ci ?? "" {

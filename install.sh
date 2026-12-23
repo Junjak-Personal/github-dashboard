@@ -29,6 +29,5 @@ osascript -e 'tell application id "dev.junjak.ghstatus" to quit' >/dev/null 2>&1
 sleep 1
 rm -rf "/Applications/GH Status.app"
 ditto "build/Release/$NAME.app" "$APP"
-pluginkit -a "$APP/Contents/PlugIns/GHStatusWidget.appex" || true
 open "$APP"
-printf '\n설치했습니다. 메뉴 막대의 숫자를 눌러 조직 이름을 넣어 주세요.\n위젯은 바탕화면을 오른쪽 클릭하고 위젯 편집에서 "%s"를 찾으면 됩니다.\n' "$NAME"
+printf '\n설치했습니다. 창이 열리면 설정에 조직 이름을 넣어 주세요. 창을 닫아도 메뉴 막대에 남습니다.\n'

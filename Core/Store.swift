@@ -1,8 +1,5 @@
 import Combine
 import Foundation
-#if os(macOS)
-import WidgetKit
-#endif
 
 enum Kind: String, CaseIterable, Identifiable {
     case pr = "PR"
@@ -40,7 +37,6 @@ final class Store: ObservableObject {
     @Published var watch: Set<String> {
         didSet {
             UserDefaults.standard.set(watch.sorted(), forKey: "watch")
-            publish()
         }
     }
 
@@ -105,7 +101,6 @@ final class Store: ObservableObject {
                 self.error = error.localizedDescription
             }
             busy = false
-            publish()
             if again { again = false; refresh() }
         }
     }
@@ -122,7 +117,6 @@ final class Store: ObservableObject {
         }
         prs = try await GitHub.pullRequests()
         at = Date()
-        publish()
         // Actions는 저장소마다 따로 물어야 해서, 고른 저장소가 없으면 최근 푸시된 20개만 읽는다
         let repos = watch.isEmpty ? Array(names.prefix(20)) : watch.sorted()
         let result = await readRuns(repos)
@@ -192,7 +186,6 @@ final class Store: ObservableObject {
         guard !busy else { return }
         let got = Set(result.rows.map(\.repo))
         runs = runs.filter { !got.contains($0.repo) } + result.rows
-        publish()
     }
 
     // MARK: 화면에 보일 목록
@@ -243,42 +236,6 @@ final class Store: ObservableObject {
     }
 
     var reviewCount: Int { prs.filter { $0.asked && watched($0.repo) }.count }
-
-    /// 위젯에 보일 요약을 쓰고, 숫자나 목록이 바뀌었을 때만 위젯을 다시 그린다
-    private func publish() {
-        #if os(macOS)
-        guard let at else { return }
-        let shown = prs.filter { watched($0.repo) }.sorted { $0.updated > $1.updated }
-        func group(_ id: String, _ name: String, _ rows: [Item]) -> Status.Group {
-            let lines = rows.prefix(12).map { item in
-                Status.Line(repo: item.repo, num: item.num, title: item.title, url: item.url, who: item.who,
-                            level: codex[item.url]?.tone, tags: item.states(codex[item.url]))
-            }
-            return Status.Group(id: id, name: name, count: rows.count, lines: lines)
-        }
-        let status = Status(
-            at: at,
-            review: reviewCount,
-            mine: shown.filter { $0.who == Config.me }.count,
-            running: runs.filter { $0.going && watched($0.repo) }.count,
-            failed: runs.filter { $0.bad && $0.last && watched($0.repo) }.count,
-            groups: [
-                group("review", "리뷰 요청", shown.filter(\.asked)),
-                group("mine", "내 PR", shown.filter { $0.who == Config.me }),
-                group("team", "팀 전체", shown.filter { !$0.bot }),
-                group("codex", "Codex 대응", shown.filter { !$0.bot && codex[$0.url]?.step == .todo }),
-            ]
-        )
-        var old = Status.read() ?? .empty
-        old.at = at
-        do {
-            try status.write()
-        } catch {
-            self.error = "위젯에 넘길 파일을 쓰지 못했습니다: " + error.localizedDescription
-        }
-        if old != status { WidgetCenter.shared.reloadAllTimelines() }
-        #endif
-    }
 }
 
 /// 목록 위에서 고른 검색 조건

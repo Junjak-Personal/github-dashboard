@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["App/**", "Core/**", "Phone/**", "Shared/**", "Widget/**", "GHStatus.xcodeproj/**", ".github/workflows/apple.yml"]
+    paths: ["App/**", "Core/**", "Phone/**", "Screen/**", "tests/fake_gh.py", "GHStatus.xcodeproj/**", ".github/workflows/apple.yml"]
 permissions:
   contents: read
 concurrency:
@@ -28,10 +28,30 @@ jobs:
         run: |
           APP="build/Release/GH Status.app"
           codesign --verify --deep --strict --verbose=2 "$APP"
-          codesign -d --entitlements - "$APP/Contents/PlugIns/GHStatusWidget.appex"
-          # 위젯의 칸 버튼은 이 정보가 있어야 눌린다
-          grep -l ShowList "$APP/Contents/PlugIns/GHStatusWidget.appex/Contents/Resources/Metadata.appintents/"*
+          ls "$APP/Contents/Resources"
           lipo -archs "$APP/Contents/MacOS/GH Status"
+      - name: Open with sample data
+        run: |
+          mkdir -p shots
+          export FAKE_GH="$PWD/tests/fake_gh.py" FAKE_GH_DATA="$PWD/tests/data"
+          check() {
+            "build/Release/GH Status.app/Contents/MacOS/GH Status" --capture "$PWD/shots/$1.png" acme "$1" & app=$!
+            for _ in $(seq 60); do kill -0 $app 2>/dev/null || break; sleep 1; done
+            if kill -0 $app 2>/dev/null; then kill $app; echo "$1 화면이 60초 안에 뜨지 않았습니다"; exit 1; fi
+            echo "--- $1"; cat "shots/$1.png.txt"
+            [ "$(head -1 "shots/$1.png.txt")" = 0 ] || { echo "$1 화면이 창을 넘칩니다"; exit 1; }
+            grep -qE "$2" "shots/$1.png.txt" || { echo "$1 화면에 목록이 없습니다"; exit 1; }
+          }
+          check pr "목록 조회 속도 개선|로그인 화면 오류 수정"
+          check codex "만료 시각을 확인하지 않습니다"
+          check mile "P2 화면 정리"
+          check action "실행 중"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-screens
+          path: shots
+          if-no-files-found: ignore
       - name: Build phone app
         run: |
           set -o pipefail

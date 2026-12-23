@@ -1,39 +1,202 @@
-import SwiftUI
+import AppKit
+import Carbon
+import ServiceManagement
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        Desk.restore()
-    }
-
-    /// 위젯에서 누른 항목을 브라우저로 연다
-    func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls where url.scheme == "ghstatus" {
-            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            if let target = items.first(where: { $0.name == "url" })?.value { openGitHub(target) }
-        }
+@main
+enum Main {
+    @MainActor
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
     }
 }
 
-@main
-struct GHStatusApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @StateObject private var store = Store.shared
+func openGitHub(_ url: URL) {
+    if url.scheme == "https", url.host == "github.com" { NSWorkspace.shared.open(url) }
+}
 
-    var body: some Scene {
-        MenuBarExtra {
-            ContentView(inMenu: true)
-                .environmentObject(store)
-                .frame(width: 440, height: 620)
-        } label: {
-            Image(systemName: "arrow.triangle.pull")
-            Text(String(store.reviewCount))
-        }
-        .menuBarExtraStyle(.window)
+/// 메뉴 막대 아이콘과 창 하나. 창을 닫아도 메뉴 막대에 남아 계속 갱신한다.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
+    private var item: NSStatusItem?
+    private var window: NSWindow?
+    private var screen: Screen?
+    private var tray = Tray()
 
-        Window("GH Status", id: "main") {
-            ContentView(inMenu: false).environmentObject(store)
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // --capture 파일 조직 탭: 빌드 검사에서 화면을 그림과 글로 남기고 끝낸다
+        let args = CommandLine.arguments
+        let capture = args.count == 5 && args[1] == "--capture" ? Capture(file: args[2], org: args[3], kind: args[4]) : nil
+        let quiet = startedAtLogin()
+
+        NSApp.mainMenu = mainMenu()
+        let screen = Screen(capture: capture)
+        screen.onTray = { [weak self] in self?.show($0) }
+        screen.onPin = { [weak self] in self?.pin($0) }
+        screen.onTitle = { [weak self] in self?.window?.title = $0 }
+        self.screen = screen
+
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 820),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window.title = "GH Status"
+        window.minSize = NSSize(width: 360, height: 420)
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.contentView = screen.view
+        window.center()
+        if capture == nil { window.setFrameAutosaveName("main") } // 옮긴 자리와 크기를 기억한다
+        self.window = window
+
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.image = NSImage(systemSymbolName: "arrow.triangle.pull", accessibilityDescription: "GH Status")
+        item.button?.imagePosition = .imageLeading
+        item.button?.target = self
+        item.button?.action = #selector(pressed)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        self.item = item
+
+        screen.start()
+        if !quiet { open() }
+    }
+
+    /// 로그인할 때 자동으로 켜졌으면 창은 열지 않는다
+    private func startedAtLogin() -> Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent, event.eventID == AEEventID(kAEOpenApplication) else { return false }
+        return event.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+    }
+
+    // MARK: 창
+
+    @objc private func open() {
+        NSApp.setActivationPolicy(.regular)
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func hide() {
+        window?.orderOut(nil)
+        NSApp.setActivationPolicy(.accessory) // 창이 없으면 Dock에서 빠지고 메뉴 막대에만 남는다
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        hide()
+        return false
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        open()
+        return true
+    }
+
+    private func pin(_ on: Bool) {
+        window?.level = on ? .floating : .normal
+        window?.collectionBehavior = on ? [.canJoinAllSpaces] : []
+    }
+
+    // MARK: 메뉴 막대
+
+    private func show(_ next: Tray) {
+        tray = next
+        item?.button?.title = next.show ? " " + String(next.count) : ""
+        item?.button?.toolTip = next.line
+    }
+
+    @objc private func pressed() {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            let menu = trayMenu()
+            menu.delegate = self
+            item?.menu = menu // 잠깐 붙여야 아이콘 바로 아래에 열린다
+            item?.button?.performClick(nil)
+        } else if window?.isVisible == true && window?.isMiniaturized == false && NSApp.isActive {
+            hide()
+        } else {
+            open()
         }
-        .defaultSize(width: 720, height: 760)
-        .handlesExternalEvents(matching: []) // 위젯 링크가 이 창을 띄우지 않게
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        item?.menu = nil
+    }
+
+    private func trayMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let head = NSMenuItem(title: tray.line, action: nil, keyEquivalent: "")
+        head.isEnabled = false
+        menu.addItem(head)
+        for pr in tray.items {
+            let line = add(menu, pr.text, #selector(openPull))
+            line.representedObject = pr.url
+        }
+        menu.addItem(.separator())
+        add(menu, "창 열기", #selector(open))
+        add(menu, "지금 갱신", #selector(refresh))
+        add(menu, "로그인할 때 자동 실행", #selector(toggleLogin)).state = SMAppService.mainApp.status == .enabled ? .on : .off
+        menu.addItem(.separator())
+        add(menu, "종료", #selector(quit))
+        return menu
+    }
+
+    @discardableResult
+    private func add(_ menu: NSMenu, _ title: String, _ action: Selector) -> NSMenuItem {
+        let line = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        line.target = self
+        menu.addItem(line)
+        return line
+    }
+
+    @objc private func openPull(_ sender: NSMenuItem) {
+        if let url = sender.representedObject as? URL { openGitHub(url) }
+    }
+
+    @objc private func refresh() {
+        screen?.send(["op": "refresh"])
+    }
+
+    @objc private func quit() {
+        NSApp.terminate(nil)
+    }
+
+    @objc private func toggleLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "자동 실행 설정을 바꾸지 못했습니다"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+    }
+
+    /// 입력 칸의 복사·붙여넣기와 창 단축키는 이 메뉴가 있어야 듣는다
+    private func mainMenu() -> NSMenu {
+        let bar = NSMenu()
+        func menu(_ title: String, _ lines: [(String, Selector, String)]) {
+            let top = NSMenuItem()
+            let list = NSMenu(title: title)
+            for (name, action, key) in lines { list.addItem(NSMenuItem(title: name, action: action, keyEquivalent: key)) }
+            top.submenu = list
+            bar.addItem(top)
+        }
+        menu("GH Status", [
+            ("지금 갱신", #selector(refresh), "r"),
+            ("GH Status 가리기", #selector(NSApplication.hide(_:)), "h"),
+            ("GH Status 종료", #selector(NSApplication.terminate(_:)), "q"),
+        ])
+        menu("편집", [
+            ("실행 취소", Selector(("undo:")), "z"),
+            ("오려두기", #selector(NSText.cut(_:)), "x"),
+            ("복사", #selector(NSText.copy(_:)), "c"),
+            ("붙여넣기", #selector(NSText.paste(_:)), "v"),
+            ("전체 선택", #selector(NSText.selectAll(_:)), "a"),
+        ])
+        menu("창", [
+            ("닫기", #selector(NSWindow.performClose(_:)), "w"),
+            ("최소화", #selector(NSWindow.performMiniaturize(_:)), "m"),
+        ])
+        return bar
     }
 }

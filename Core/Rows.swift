@@ -32,7 +32,7 @@ struct RowButton<Content: View>: View {
 
     var body: some View {
         Button {
-            if let target = Status.github(url) { openURL(target) }
+            if let target = github(url) { openURL(target) }
         } label: {
             VStack(alignment: .leading, spacing: 3) { content() }
                 .frame(maxWidth: .infinity, alignment: .leading)
