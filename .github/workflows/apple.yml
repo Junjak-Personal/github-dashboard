@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["App/**", "Core/**", "Phone/**", "Screen/**", "tests/fake_gh.py", "dmg.sh", "GHStatus.xcodeproj/**", ".github/workflows/apple.yml"]
+    paths: ["App/**", "Core/**", "Phone/**", "Screen/**", "tests/fake_gh.py", "tests/data/**", "dmg.sh", "GHStatus.xcodeproj/**", ".github/workflows/apple.yml"]
 permissions:
   contents: read
 concurrency:
@@ -48,6 +48,7 @@ jobs:
           check codex "만료 시각을 확인하지 않습니다"
           check mile "P2 화면 정리"
           check action "실행 중"
+          check prefs "beta-labs"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

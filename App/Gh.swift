@@ -23,6 +23,32 @@ enum Gh {
         return await start(["api", path])
     }
 
+    /// 로그인된 gh 계정의 소속 조직 목록을 조회한다(페이지네이션 포함).
+    static func orgs() async -> Reply {
+        var seen = Set<String>()
+        var items: [[String: String]] = []
+        for page in 1...20 {
+            let reply = await start(["api", "user/orgs?per_page=100&page=\(page)"])
+            if reply.code != 0 { return reply }
+            guard let list = try? JSONSerialization.jsonObject(with: Data(reply.out.utf8)) as? [Any] else {
+                return Reply(code: 1, err: "조직 목록 응답 형식이 올바르지 않습니다")
+            }
+            for entry in list {
+                guard let obj = entry as? [String: Any],
+                      let login = obj["login"] as? String, !login.isEmpty else { continue }
+                if seen.insert(login.lowercased()).inserted {
+                    items.append(["login": login, "description": obj["description"] as? String ?? ""])
+                }
+            }
+            if list.count < 100 { break }
+        }
+        items.sort { ($0["login"] ?? "").localizedCaseInsensitiveCompare($1["login"] ?? "") == .orderedAscending }
+        guard let data = try? JSONSerialization.data(withJSONObject: items) else {
+            return Reply(code: 1, err: "조직 목록을 만들지 못했습니다")
+        }
+        return Reply(code: 0, out: String(decoding: data, as: UTF8.self))
+    }
+
     /// Codex 리뷰 팀을 리뷰어에서 뺐다가 다시 지정한다. 다시 지정될 때 리뷰가 돈다.
     static func review(_ repo: String, _ number: Int, team: String, assigned: Bool) async -> Reply {
         guard fits(repo, #"^[\w.-]+/[\w.-]+$"#), number > 0, ["codex-review", "codex-diff-review"].contains(team) else {

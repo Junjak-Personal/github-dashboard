@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -6,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 
 namespace GHStatus
 {
@@ -52,6 +54,36 @@ namespace GHStatus
             var graphql = path == "graphql" && input != null && Query.IsMatch(input);
             if (!graphql && !Runs.IsMatch(path)) return Reply(1, "", "허용하지 않은 요청입니다");
             return await Start(graphql ? "api graphql --input -" : "api \"" + path + "\"", graphql ? input : null);
+        }
+
+        /// <summary>로그인된 gh 계정의 소속 조직 목록을 조회한다(페이지네이션 포함).</summary>
+        public static async Task<Dictionary<string, object>> Orgs()
+        {
+            var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var items = new List<Dictionary<string, string>>();
+            for (var page = 1; page <= 20; page++)
+            {
+                var reply = await Start("api \"user/orgs?per_page=100&page=" + page + "\"", null);
+                if ((int)reply["code"] != 0) return reply;
+                object? parsed;
+                try { parsed = serializer.DeserializeObject((string)reply["stdout"]); }
+                catch (ArgumentException) { return Reply(1, "", "조직 목록 응답 형식이 올바르지 않습니다"); }
+                catch (InvalidOperationException) { return Reply(1, "", "조직 목록 응답 형식이 올바르지 않습니다"); }
+                var list = parsed as object[] ?? (parsed as ArrayList)?.ToArray();
+                if (list == null) return Reply(1, "", "조직 목록 응답 형식이 올바르지 않습니다");
+                foreach (var entry in list)
+                {
+                    if (!(entry is Dictionary<string, object> obj)) continue;
+                    var login = obj.TryGetValue("login", out var rawLogin) ? rawLogin as string : null;
+                    if (string.IsNullOrWhiteSpace(login) || !seen.Add(login!)) continue;
+                    var desc = obj.TryGetValue("description", out var rawDesc) ? rawDesc as string : null;
+                    items.Add(new Dictionary<string, string> { ["login"] = login!, ["description"] = desc ?? "" });
+                }
+                if (list.Length < 100) break;
+            }
+            items.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a["login"], b["login"]));
+            return Reply(0, serializer.Serialize(items), "");
         }
 
         static async Task<Dictionary<string, object>> Start(string arguments, string? input)
