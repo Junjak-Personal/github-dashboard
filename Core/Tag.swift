@@ -11,4 +11,17 @@ struct Tag: Codable, Hashable {
     var text: String
     var tone: Tone?
     var strong = false
+
+    init(text: String, tone: Tone? = nil, strong: Bool = false) {
+        self.text = text
+        self.tone = tone
+        self.strong = strong
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        text = try c.decode(String.self, forKey: .text)
+        tone = try c.decodeIfPresent(Tone.self, forKey: .tone)
+        strong = try c.decodeIfPresent(Bool.self, forKey: .strong) ?? false
+    }
 }

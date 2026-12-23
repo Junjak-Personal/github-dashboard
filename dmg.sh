@@ -1,12 +1,13 @@
 #!/bin/bash
 # GH Status를 Xcode로 빌드해 dist/GH-Status.dmg를 만든다.
-# 키체인에 Developer ID Application 인증서가 있으면 그걸로 서명한다.
+# 키체인에 Developer ID Application 인증서가 있으면 그걸로 Inside-Out 서명한다.
 #   NOTARY=프로필이름 ./dmg.sh          Apple 공증까지 받는다
 #   NOTARY=프로필이름 ./dmg.sh upload   공증받은 DMG를 릴리스에 올린다
 # 인증서가 여러 개면 SIGN에 security find-identity가 보여 주는 40자 값을 넣어 고른다.
 set -euo pipefail
 cd "$(dirname "$0")"
 APP="build/Release/GH Status.app"
+WIDGET="$APP/Contents/PlugIns/GHStatusWidget.appex"
 DMG="dist/GH-Status.dmg"
 REPO="Junjak-Personal/github-dashboard"
 UPLOAD="${1:-}"
@@ -27,12 +28,21 @@ fi
 SIGN="${SIGN:-$(security find-identity -v -p codesigning | grep -m1 'Developer ID Application' | awk '{print $2}' || true)}"
 [ -n "$SIGN" ] || [ -z "${NOTARY:-}" ] || stop "키체인에 Developer ID Application 인증서가 없습니다. Xcode 설정의 Accounts에서 Manage Certificates로 만들어 주세요."
 if [ -n "$SIGN" ]; then
-  codesign --force --options runtime --timestamp --sign "$SIGN" "$APP"
+  # 중첩 번들은 반드시 Inside-Out 순서로 서명한다(--deep 금지)
+  if [ -d "$WIDGET" ]; then
+    codesign --force --options runtime --timestamp --entitlements Widget/Widget.entitlements --sign "$SIGN" "$WIDGET"
+  fi
+  codesign --force --options runtime --timestamp --entitlements App/App.entitlements --sign "$SIGN" "$APP"
   codesign -dv "$APP" 2>&1 | grep -E '^(TeamIdentifier|Timestamp)=' || true
 else
   echo "Developer ID 인증서가 없어 임시 서명으로 만듭니다"
 fi
 codesign --verify --deep --strict "$APP"
+if [ -d "$WIDGET" ]; then
+  ENT=$(codesign -d --entitlements - "$WIDGET" 2>&1 || true)
+  grep -q 'com.apple.security.app-sandbox' <<<"$ENT" || stop "위젯 서명에 App Sandbox 권한이 없습니다."
+  grep -q 'com.apple.security.application-groups' <<<"$ENT" || stop "위젯 서명에 App Group 권한이 없습니다."
+fi
 
 ROOM=$(mktemp -d)
 trap 'rm -rf "${ROOM:?}"' EXIT

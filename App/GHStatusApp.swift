@@ -1,6 +1,7 @@
 import AppKit
 import Carbon
 import ServiceManagement
+import SwiftUI
 
 @main
 enum Main {
@@ -14,29 +15,50 @@ enum Main {
 }
 
 func openGitHub(_ url: URL) {
-    if url.scheme == "https", url.host == "github.com" { NSWorkspace.shared.open(url) }
+    if let valid = github(url.absoluteString) { NSWorkspace.shared.open(valid) }
 }
 
-/// 메뉴 막대 아이콘과 창 하나. 창을 닫아도 메뉴 막대에 남아 계속 갱신한다.
+/// 메뉴 막대 아이콘(좌클릭 팝오버·우클릭 빠른 메뉴)과 큰 창 하나. 창을 닫아도 메뉴 막대에 남아 계속 갱신한다.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     private var item: NSStatusItem?
     private var window: NSWindow?
     private var screen: Screen?
     private var tray = Tray()
+    private let popover = NSPopover()
+    private let popoverModel = PopoverModel()
+    private var capturing = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // --capture 파일 조직 탭: 빌드 검사에서 화면을 그림과 글로 남기고 끝낸다
         let args = CommandLine.arguments
         let capture = args.count == 5 && args[1] == "--capture" ? Capture(file: args[2], org: args[3], kind: args[4]) : nil
+        capturing = capture != nil
         let quiet = startedAtLogin()
 
         NSApp.mainMenu = mainMenu()
         let screen = Screen(capture: capture)
         screen.onTray = { [weak self] in self?.show($0) }
+        screen.onWidget = { [weak self] status in self?.syncWidget(status) }
         screen.onPin = { [weak self] in self?.pin($0) }
         screen.onTitle = { [weak self] in self?.window?.title = $0 }
         self.screen = screen
+
+        popover.behavior = .transient
+        popover.animates = true
+        popover.contentSize = NSSize(width: 420, height: 560)
+        popover.contentViewController = NSHostingController(rootView: PopoverView(
+            model: popoverModel,
+            onRefresh: { [weak self] in self?.refresh() },
+            onOpenMain: { [weak self] in self?.openFromPopover() },
+            onOpenSettings: { [weak self] in self?.openSettingsFromPopover() },
+            onOpenURL: { [weak self] url in
+                self?.popover.performClose(nil)
+                openGitHub(url)
+            },
+            onToggleLogin: { [weak self] in self?.toggleLogin() },
+            onQuit: { [weak self] in self?.quit() }
+        ))
 
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 820),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -90,12 +112,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return true
     }
 
+    /// 위젯에서 누른 ghstatus://open?url=... 및 ghstatus://show 링크를 처리한다
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            guard let link = WidgetStatus.parseDeepLink(url) else { continue }
+            switch link {
+            case .open(let target):
+                openGitHub(target)
+            case .show:
+                open()
+            }
+        }
+    }
+
     private func pin(_ on: Bool) {
         window?.level = on ? .floating : .normal
         window?.collectionBehavior = on ? [.canJoinAllSpaces] : []
     }
 
-    // MARK: 메뉴 막대
+    // MARK: 메뉴 막대 · 팝오버 · 위젯
+
+    private func syncWidget(_ status: WidgetStatus) {
+        popoverModel.update(status)
+        if !capturing {
+            _ = try? WidgetStatus.publish(status)
+        }
+    }
+
+    private func openFromPopover() {
+        popover.performClose(nil)
+        open()
+    }
+
+    private func openSettingsFromPopover() {
+        popover.performClose(nil)
+        open()
+        screen?.send(["op": "prefs"])
+    }
 
     private func show(_ next: Tray) {
         tray = next
@@ -106,14 +159,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc private func pressed() {
         let event = NSApp.currentEvent
         if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            if popover.isShown { popover.performClose(nil) }
             let menu = trayMenu()
             menu.delegate = self
             item?.menu = menu // 잠깐 붙여야 아이콘 바로 아래에 열린다
             item?.button?.performClick(nil)
-        } else if window?.isVisible == true && window?.isMiniaturized == false && NSApp.isActive {
-            hide()
-        } else {
-            open()
+        } else if popover.isShown {
+            popover.performClose(nil)
+        } else if let button = item?.button {
+            popoverModel.syncLoginState()
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            popover.contentViewController?.view.window?.makeKey()
         }
     }
 
