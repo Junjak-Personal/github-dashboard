@@ -42,6 +42,9 @@ check(review?.commit == "8519452", "리뷰한 커밋")
 check(CodexReview.parse("<!-- codex-review -->\n앞 리뷰와 같은 커밋(8519452)이라 다시 리뷰하지 않았습니다.") == nil, "판정 없는 안내 댓글은 건너뜀")
 check(review?.leftover == 1, "앞 지적 미해결")
 
+let stuck = CodexReview.parse("<!-- codex-review -->\n**판정**: 🔴 수정 필요\n\n### 앞 지적 처리\n\n| 앞 # | 심각도 | 요약 | 상태 |\n|---|---|---|---|\n| 1 | 높음 | 하나 | 남음 |\n| 2 | 중간 | 둘 | 해결 |\n")
+check(stuck?.label == "앞 지적 1건 남음", "새 지적 없이 앞 지적만 남은 리뷰")
+
 let good = CodexReview.parse("<!-- codex-review -->\n**판정**: 🟢 지적 없음 · 좋습니다.\n\n### 앞 지적 처리\n\n앞 리뷰 지적 없음.\n\n### 변경 요약\n")
 check(good?.findings.isEmpty == true, "지적 없음")
 check(CodexReview.parse("## Terraform plan\n**판정**: 🔴") == nil, "다른 봇 댓글은 건너뜀")

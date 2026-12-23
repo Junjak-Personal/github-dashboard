@@ -58,6 +58,13 @@ struct CodexReview: Hashable {
         return result
     }
 
+    /// 새 지적이 없어도 앞 지적이 남아 있으면 그 수를 말한다
+    var label: String {
+        if !findings.isEmpty { return counts }
+        if leftover > 0 { return "앞 지적 \(leftover)건 남음" }
+        return level == .green ? "지적 없음" : "확인 필요"
+    }
+
     /// "높음 1 · 중간 2"
     var counts: String {
         let order = ["심각", "높음", "중간", "낮음"]
