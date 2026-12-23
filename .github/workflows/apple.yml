@@ -12,7 +12,7 @@ concurrency:
 jobs:
   # Mac 서버 배정이 자주 밀려서 한 대에서 둘 다 빌드한다
   apps:
-    runs-on: macos-15
+    runs-on: macos-15-intel # arm64 서버는 배정이 자주 밀린다. 앱은 두 종류 Mac에서 다 돌게 빌드된다
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +31,7 @@ jobs:
           APP="/Applications/GH Status.app"
           codesign --verify --deep --strict --verbose=2 "$APP"
           ls "$APP/Contents/Resources"
-          lipo -archs "$APP/Contents/MacOS/GH Status"
+          lipo "$APP/Contents/MacOS/GH Status" -verify_arch arm64 x86_64
       - name: Open with sample data
         run: |
           mkdir -p shots
