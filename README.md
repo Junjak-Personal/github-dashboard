@@ -7,7 +7,7 @@ GitHub 조직의 열린 PR, 이슈, Actions를 보는 macOS 메뉴 막대 앱, �
 - PR 댓글로 남은 Codex 리뷰를 읽어 처리 필요, 재리뷰 대기, 지적 없음, 리뷰 전으로 나눠 보여 줍니다. 읽는 댓글 형식은 `Core/Codex.swift`에 있습니다.
 - 위젯보다 크게 쓰려면 ⋯ 메뉴에서 바탕화면에 크게 고정을 켭니다. 다른 창 뒤에 깔리고, 끌어서 옮기거나 크기를 바꿀 수 있습니다.
 - 불러올 저장소를 클릭하거나 드래그해서 고를 수 있습니다.
-- Mac 앱은 데이터를 이 Mac의 [GitHub CLI](https://cli.github.com)로 읽고, 토큰을 따로 저장하지 않습니다. GitHub에 쓰는 것은 윈도우 앱의 Codex 재리뷰 버튼뿐입니다.
+- Mac 앱은 데이터를 이 Mac의 [GitHub CLI](https://cli.github.com)로 읽고, 토큰을 따로 저장하지 않습니다. GitHub에 쓰는 것은 큰 화면과 윈도우 앱의 Codex 재리뷰 버튼뿐입니다.
 
 ## Mac에 설치
 
@@ -36,8 +36,19 @@ iOS 17 이상이 필요합니다. Mac의 Xcode에서 `GHStatus.xcodeproj`를 열
 
 창을 닫으면 트레이로 숨고, 트레이 아이콘을 누르면 다시 열립니다. 직접 빌드하려면 `dotnet build Windows/GHStatus.csproj -c Release`를 실행합니다.
 
+## 큰 화면(Claude 아티팩트)
+
+`Web/index.html`은 PR, 이슈, 마일스톤, 프로젝트, Actions, 배포, Codex를 한 창에서 보는 화면입니다. Claude 데스크톱 앱에 설치하는 아티팩트로 만들었고, 그 앱 안에서만 gh를 실행해 새로 읽습니다. 브라우저에서 파일만 열면 목록이 비어 있습니다.
+
+1. Claude에서 이 파일로 아티팩트를 만들고, `desktop` 기능을 쓰도록 선언해 달라고 합니다.
+2. Claude 데스크톱 앱에서 그 아티팩트를 앱으로 설치하고 권한을 허용합니다.
+3. 처음 열리는 설정에 조직 이름을 넣습니다. 설정은 그 기기에만 저장됩니다.
+
+프로젝트 탭은 `gh auth refresh -s read:project`를 한 번 실행해야 나옵니다.
+
 ## 구조
 
+- `Web`: Claude 데스크톱 앱에 설치하는 큰 화면
 - `App`: 메뉴 막대 앱
 - `Phone`: 아이폰 앱
 - `Windows`: 윈도우 트레이 앱. 화면은 `ui/index.html`, gh 실행과 트레이는 C#이 맡습니다.
