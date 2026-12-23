@@ -434,7 +434,7 @@ $("all").onclick = () => choose([], "watch");
 $("every").onclick = () => choose([...new Set([...st.watch, ...listed("repos")])], "watch");
 $("barAll").onclick = () => choose([...new Set([...st.repos, ...listed("byRepo")])]);
 dragSelect($("byRepo").closest("section"), $("byRepo"), "repos"); dragSelect($("picker"), $("repos"), "watch");
-document.documentElement.classList.add("desk");
+document.documentElement.classList.add("desk", "app");
 $("rq").oninput = picker;
 /* ---- gh로 읽기 (조회 전용) ---- */
 const BASE = "id number title url createdAt updatedAt repository{name} author{__typename login}";
