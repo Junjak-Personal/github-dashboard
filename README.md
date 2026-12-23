@@ -29,10 +29,18 @@ security find-identity -v -p codesigning
 
 인증서가 여러 개라면 출력된 40자 해시를 `SIGN=<40자 해시>`로 지정할 수 있습니다.
 
-2. **Apple 공증 프로필 등록 (최초 1회)**: Apple ID, Team ID, [account.apple.com](https://account.apple.com)에서 발급한 앱 암호(App-Specific Password)를 키체인에 저장합니다.
+2. **Apple 공증 프로필 등록 (최초 1회)**: App Store Connect API 키(`.p8`) 또는 Apple ID 앱 암호 방식으로 키체인에 프로필을 저장합니다.
 
 ```sh
+# 방법 A: App Store Connect API 키 (.p8)
+xcrun notarytool store-credentials gh-status \
+  --key <path/to/AuthKey_KEYID.p8> \
+  --key-id <KEY_ID> \
+  --issuer <ISSUER_ID>
+
+# 방법 B: Apple ID + Team ID + 앱 암호 (대화형 입력, account.apple.com에서 앱 암호 발급)
 xcrun notarytool store-credentials gh-status
+
 # 이미 등록됐는지 확인
 xcrun notarytool history --keychain-profile gh-status
 ```
