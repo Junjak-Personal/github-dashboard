@@ -1,6 +1,8 @@
 import Combine
 import Foundation
+#if os(macOS)
 import WidgetKit
+#endif
 
 enum Kind: String, CaseIterable, Identifiable {
     case pr = "PR"
@@ -66,8 +68,8 @@ final class Store: ObservableObject {
         return issuesFor != watch || Date().timeIntervalSince(issuesAt) > 300
     }
 
-    func watched(_ repo: String?) -> Bool {
-        watch.isEmpty || watch.contains(repo ?? "")
+    func watched(_ repo: String) -> Bool {
+        watch.isEmpty || watch.contains(repo)
     }
 
     /// 설정을 바꾸면 이전 조직의 목록을 지우고 새로 읽는다
@@ -110,7 +112,7 @@ final class Store: ObservableObject {
         Config.me = try await GitHub.viewer()
         let found = try await GitHub.repositories()
         guard !found.isEmpty else {
-            throw Failure(text: "\(Config.me) 계정으로는 \(Config.org) 조직의 저장소가 보이지 않습니다. 조직 이름을 확인하거나 터미널에서 gh auth switch로 계정을 바꿔 주세요.")
+            throw Failure(text: "\(Config.me) 계정으로는 \(Config.org) 조직의 저장소가 보이지 않습니다. \(Transport.wrongOrg)")
         }
         if found != names {
             names = found
@@ -119,7 +121,6 @@ final class Store: ObservableObject {
         prs = try await GitHub.pullRequests()
         at = Date()
         publish()
-        try await loadCodex()
         // Actions는 저장소마다 따로 물어야 해서, 고른 저장소가 없으면 최근 푸시된 20개만 읽는다
         let repos = watch.isEmpty ? Array(names.prefix(20)) : watch.sorted()
         let result = await readRuns(repos)
@@ -135,6 +136,13 @@ final class Store: ObservableObject {
             issuesFor = scope
             issuesAt = Date()
         }
+        // 댓글이 길어 가장 늦으므로 마지막에 읽는다
+        try await loadCodex()
+    }
+
+    /// 화면으로 돌아왔을 때 오래됐으면 다시 읽는다
+    func refreshIfOld() {
+        if Date().timeIntervalSince(at ?? .distantPast) > 60 { refresh() }
     }
 
     private func loadCodex() async throws {
@@ -176,12 +184,12 @@ final class Store: ObservableObject {
     /// 돌고 있는 저장소만 1분마다 다시 읽는다
     private func refreshGoing() async {
         guard !busy else { return }
-        let repos = Set(runs.filter { $0.going && watched($0.repo) }.compactMap(\.repo))
+        let repos = Set(runs.filter { $0.going && watched($0.repo) }.map(\.repo))
         guard !repos.isEmpty else { return }
         let result = await readRuns(repos.sorted())
         guard !busy else { return }
-        let got = Set(result.rows.compactMap(\.repo))
-        runs = runs.filter { !got.contains($0.repo ?? "") } + result.rows
+        let got = Set(result.rows.map(\.repo))
+        runs = runs.filter { !got.contains($0.repo) } + result.rows
         publish()
     }
 
@@ -214,7 +222,7 @@ final class Store: ObservableObject {
             guard watched(r.repo) else { return false }
             switch tab {
             case 0: return r.going
-            case 1: return r.bad && r.last == true
+            case 1: return r.bad && r.last
             case 2: return r.who == Config.me
             default: return true
             }
@@ -236,6 +244,7 @@ final class Store: ObservableObject {
 
     /// 위젯에 보일 요약을 쓰고, 숫자나 목록이 바뀌었을 때만 위젯을 다시 그린다
     private func publish() {
+        #if os(macOS)
         guard let at else { return }
         let asked = prs.filter { $0.asked && watched($0.repo) }.sorted { $0.updated > $1.updated }
         let status = Status(
@@ -243,7 +252,7 @@ final class Store: ObservableObject {
             review: asked.count,
             mine: prs.filter { $0.who == Config.me && watched($0.repo) }.count,
             running: runs.filter { $0.going && watched($0.repo) }.count,
-            failed: runs.filter { $0.bad && $0.last == true && watched($0.repo) }.count,
+            failed: runs.filter { $0.bad && $0.last && watched($0.repo) }.count,
             lines: asked.prefix(6).map { Status.Line(repo: $0.repo, num: $0.num, title: $0.title, url: $0.url) }
         )
         var old = Status.read() ?? .empty
@@ -254,5 +263,60 @@ final class Store: ObservableObject {
             self.error = "위젯에 넘길 파일을 쓰지 못했습니다: " + error.localizedDescription
         }
         if old != status { WidgetCenter.shared.reloadAllTimelines() }
+        #endif
+    }
+}
+
+/// 목록 위에서 고른 검색 조건
+struct Lens {
+    var query = ""
+    var repo = ""
+    var oldest = false
+    var onlyMine = false
+
+    func hit(_ text: String) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "#", with: "")
+        return q.isEmpty || text.localizedCaseInsensitiveContains(q)
+    }
+}
+
+extension Store {
+    func repos(_ tab: Int) -> [String] {
+        let all = kind == .action ? actions(tab).map(\.repo) : items(tab).map(\.repo)
+        return Set(all).sorted { $0.lowercased() < $1.lowercased() }
+    }
+
+    func items(_ tab: Int, _ lens: Lens) -> [Item] {
+        let mine = kind == .codex && lens.onlyMine
+        let rows = items(tab).filter { item in
+            if mine && item.who != Config.me { return false }
+            if !lens.repo.isEmpty && item.repo != lens.repo { return false }
+            return lens.hit("\(item.title) \(item.num) \(item.repo) \(item.who)")
+        }
+        return rows.sorted { lens.oldest ? $0.created < $1.created : $0.updated > $1.updated }
+    }
+
+    func actions(_ tab: Int, _ lens: Lens) -> [Run] {
+        let rows = actions(tab).filter { run in
+            if !lens.repo.isEmpty && run.repo != lens.repo { return false }
+            return lens.hit("\(run.title ?? "") \(run.num) \(run.repo) \(run.who) \(run.flow ?? "")")
+        }
+        return rows.sorted { a, b in
+            let x = a.start ?? a.updated
+            let y = b.start ?? b.updated
+            return lens.oldest ? x < y : x > y
+        }
+    }
+
+    func note(_ tab: Int) -> String? {
+        if kind == .issue, tab < issues.count, issues[tab].rows.count < issues[tab].total {
+            return "이슈가 많아 최근 갱신된 \(issues[tab].rows.count)건만 읽었습니다. 저장소를 고르면 좁혀집니다."
+        }
+        if kind == .action {
+            var text = watch.isEmpty ? "최근 푸시된 저장소 20개만 읽습니다." : ""
+            if missed > 0 { text += " \(missed)개 저장소는 읽지 못했습니다." }
+            return text.isEmpty ? nil : text
+        }
+        return nil
     }
 }

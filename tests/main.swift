@@ -16,7 +16,7 @@ let bad = """
 | 앞 # | 심각도 | 요약 | 상태 |
 |---|---|---|---|
 | 1 | 높음 | 첫 지적 | 해결 |
-| 2 | 중간 | 둘째 지적 | 미해결 |
+| 2 | 중간 | 둘째 지적 | 남음 |
 
 ### 지적
 
@@ -29,6 +29,8 @@ let bad = """
 ### 수정 제안
 
 1. 고치세요.
+
+<sub>Codex 자동 리뷰 · 8519452 · 6개 파일 342줄</sub>
 """
 let review = CodexReview.parse(bad)
 check(review?.level == .yellow, "판정")
@@ -36,6 +38,8 @@ check(review?.verdict == "머지 전 확인 권장 · 검증 순서를 맞춰야
 check(review?.findings.count == 3, "지적 수")
 check(review?.findings.first?.summary == "값이 `a | b`일 때 멈춥니다.", "표 안의 세로줄")
 check(review?.counts == "높음 1 · 중간 2", "심각도별 수")
+check(review?.commit == "8519452", "리뷰한 커밋")
+check(CodexReview.parse("<!-- codex-review -->\n앞 리뷰와 같은 커밋(8519452)이라 다시 리뷰하지 않았습니다.") == nil, "판정 없는 안내 댓글은 건너뜀")
 check(review?.leftover == 1, "앞 지적 미해결")
 
 let good = CodexReview.parse("<!-- codex-review -->\n**판정**: 🟢 지적 없음 · 좋습니다.\n\n### 앞 지적 처리\n\n앞 리뷰 지적 없음.\n\n### 변경 요약\n")
@@ -46,3 +50,22 @@ check(CodexState().step == .none, "리뷰 전")
 check(CodexState(review: good).step == .clean, "지적 없음 상태")
 check(CodexState(review: review).step == .todo, "처리 필요")
 check(CodexState(review: review, pushed: true).step == .waiting, "재리뷰 대기")
+
+// 응답 읽기
+Config.org = "acme"
+Config.me = "lee"
+let pulls = try await GitHub.pullRequests()
+check(pulls.count == 2, "PR 수")
+check(pulls[0].asked && pulls[0].conflict && pulls[0].ci == "FAILURE", "리뷰 요청·충돌·검사 실패")
+check(!pulls[1].asked && pulls[1].draft && pulls[1].who == "ghost", "초안과 지워진 계정")
+
+let states = try await GitHub.codex(pulls)
+check(states[pulls[0].url]?.step == .todo, "같은 커밋이면 처리 필요")
+check(states[pulls[0].url]?.replied == true, "작성자 답글")
+check(states[pulls[1].url]?.step == .waiting, "새 커밋이면 재리뷰 대기")
+
+let runs = await GitHub.runs("app") ?? []
+check(runs.count == 2 && runs[0].going && runs[0].last, "진행 중 실행")
+check(runs[1].bad && !runs[1].last, "예전 실패는 최근 실행이 아님")
+let jobs = await GitHub.jobs(runs[0]) ?? []
+check(jobs.first?.step == "빌드" && jobs.first?.done == 1 && jobs.first?.of == 3, "작업의 지금 단계")

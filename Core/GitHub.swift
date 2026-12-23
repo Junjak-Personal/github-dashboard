@@ -26,7 +26,7 @@ struct Item: Identifiable, Hashable {
     var labels: [String] = []
 }
 
-struct Job: Decodable, Hashable {
+struct Job: Hashable {
     var name: String
     var state: String
     var end: String?
@@ -35,7 +35,7 @@ struct Job: Decodable, Hashable {
     var step: String?
 }
 
-struct Run: Identifiable, Decodable, Hashable {
+struct Run: Identifiable, Hashable {
     var id: Int
     var num: Int
     var flow: String?
@@ -43,14 +43,13 @@ struct Run: Identifiable, Decodable, Hashable {
     var url: String
     var who: String
     var branch: String?
-    var wid: Int
     var state: String
     var end: String?
     var start: Date?
     var updated: Date
-    // 아래는 gh 응답에 없고 앱이 채운다
-    var repo: String?
-    var last: Bool?
+    var repo: String
+    /// 같은 워크플로·브랜치에서 가장 최근 실행
+    var last: Bool
     var jobs: [Job]?
 
     var going: Bool { state != "completed" }
@@ -62,54 +61,8 @@ struct IssueList {
     var rows: [Item] = []
 }
 
-/// 이 Mac의 gh로 조회만 한다. 쓰기 명령은 없다.
+/// 조회만 한다. 쓰기 요청은 없다. 실제 전송은 기기마다 다른 Transport가 맡는다.
 enum GitHub {
-    struct Output {
-        var out: Data
-        var err: String
-        var code: Int32
-    }
-
-    static func gh(_ args: [String], input: Data? = nil) async throws -> Output {
-        let places = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", NSHomeDirectory() + "/.local/bin/gh"]
-        guard let path = places.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
-            throw Failure(text: "GitHub CLI(gh)를 찾지 못했습니다. 터미널에서 brew install gh 다음 gh auth login을 실행해 주세요.")
-        }
-        return try await withCheckedThrowingContinuation { done in
-            DispatchQueue.global(qos: .utility).async {
-                signal(SIGPIPE, SIG_IGN) // gh가 먼저 끝나도 앱이 같이 죽지 않게
-                let task = Process()
-                let out = Pipe()
-                let err = Pipe()
-                let stdin = Pipe()
-                task.executableURL = URL(fileURLWithPath: path)
-                task.arguments = args
-                var env = ProcessInfo.processInfo.environment
-                env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-                env["GH_PROMPT_DISABLED"] = "1"
-                task.environment = env
-                task.standardOutput = out
-                task.standardError = err
-                task.standardInput = stdin
-                do {
-                    try task.run()
-                } catch {
-                    done.resume(throwing: error)
-                    return
-                }
-                DispatchQueue.global().asyncAfter(deadline: .now() + 60) {
-                    if task.isRunning { task.terminate() }
-                }
-                if let input { try? stdin.fileHandleForWriting.write(contentsOf: input) }
-                try? stdin.fileHandleForWriting.close()
-                let data = out.fileHandleForReading.readDataToEndOfFile()
-                let note = err.fileHandleForReading.readDataToEndOfFile()
-                task.waitUntilExit()
-                done.resume(returning: Output(out: data, err: String(decoding: note, as: UTF8.self), code: task.terminationStatus))
-            }
-        }
-    }
-
     static let decoder: JSONDecoder = {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
@@ -126,13 +79,10 @@ enum GitHub {
 
     private static func graphql<T: Decodable>(_ query: String, _ variables: [String: Any], as type: T.Type) async throws -> T {
         let body = try JSONSerialization.data(withJSONObject: ["query": query, "variables": variables])
-        let r = try await gh(["api", "graphql", "--input", "-"], input: body)
-        let reply = try? decoder.decode(Reply<T>.self, from: r.out)
+        let data = try await Transport.graphql(body)
+        let reply = try? decoder.decode(Reply<T>.self, from: data)
         if let data = reply?.data { return data }
-        if r.err.contains("auth login") || r.err.contains("401") {
-            throw Failure(text: "gh에 로그인되어 있지 않습니다. 터미널에서 gh auth login을 실행해 주세요.")
-        }
-        let why = reply?.errors?.first?.message ?? (r.err.isEmpty ? "코드 \(r.code)" : r.err)
+        let why = reply?.errors?.first?.message ?? "응답 형식이 다릅니다"
         throw Failure(text: "GitHub에서 읽지 못했습니다: " + String(why.prefix(200)))
     }
 
@@ -272,19 +222,19 @@ enum GitHub {
         var url: String
         var body: String
     }
-    private struct DatedCommit: Decodable { var committedDate: Date }
-    private struct DatedNode: Decodable { var commit: DatedCommit }
+    private struct Head: Decodable { var oid: String; var committedDate: Date }
+    private struct HeadNode: Decodable { var commit: Head }
     private struct Thread: Decodable {
         var url: String?
         var author: Login?
-        var commits: List<DatedNode>?
+        var commits: List<HeadNode>?
         var comments: List<Comment>?
     }
     private struct ThreadData: Decodable { var nodes: [Thread?] }
 
     /// PR 주소별 Codex 처리 상태. 댓글 본문이 길어서 열 개씩 읽는다.
     static func codex(_ items: [Item]) async throws -> [String: CodexState] {
-        let query = "query($ids:[ID!]!){nodes(ids:$ids){... on PullRequest{url author{login} commits(last:1){nodes{commit{committedDate}}} comments(last:40){nodes{author{login} createdAt url body}}}}}"
+        let query = "query($ids:[ID!]!){nodes(ids:$ids){... on PullRequest{url author{login} commits(last:1){nodes{commit{oid committedDate}}} comments(last:40){nodes{author{login} createdAt url body}}}}}"
         let data = try await graphql(query, ["ids": items.map(\.node)], as: ThreadData.self)
         var result: [String: CodexState] = [:]
         for case let thread? in data.nodes {
@@ -297,7 +247,8 @@ enum GitHub {
                 state.at = comment.createdAt
                 state.url = comment.url
                 if let commit = thread.commits?.nodes.first.flatMap({ $0 })?.commit {
-                    state.pushed = commit.committedDate > comment.createdAt
+                    // 커밋 번호가 없으면 시각으로 견준다
+                    state.pushed = review.commit.map { !commit.oid.hasPrefix($0) } ?? (commit.committedDate > comment.createdAt)
                 }
                 let owner = thread.author?.login
                 state.replied = comments[(index + 1)...].contains { $0.author?.login == owner }
@@ -310,32 +261,69 @@ enum GitHub {
 
     // MARK: Actions
 
-    private static let runFilter = #"[.workflow_runs[]|{id,num:.run_number,flow:.name,title:.display_title,url:.html_url,who:(.triggering_actor.login // .actor.login // "ghost"),branch:.head_branch,wid:.workflow_id,state:.status,end:.conclusion,start:.run_started_at,updated:.updated_at}]"#
+    private struct RunPage: Decodable {
+        struct Row: Decodable {
+            var id: Int
+            var runNumber: Int
+            var name: String?
+            var displayTitle: String?
+            var htmlUrl: String
+            var triggeringActor: Login?
+            var actor: Login?
+            var headBranch: String?
+            var workflowId: Int
+            var status: String
+            var conclusion: String?
+            var runStartedAt: Date?
+            var updatedAt: Date
+        }
+        var workflowRuns: [Row]
+    }
 
-    private static let jobFilter = #"[.jobs[]|{name,state:.status,end:.conclusion,done:([.steps[]?|select(.status=="completed")]|length),of:(.steps|length),step:([.steps[]?|select(.status=="in_progress")|.name]|.[0])}]"#
+    private struct JobPage: Decodable {
+        struct Row: Decodable {
+            struct Step: Decodable { var name: String; var status: String }
+            var name: String
+            var status: String
+            var conclusion: String?
+            var steps: [Step]?
+        }
+        var jobs: [Row]
+    }
+
+    private static let snake: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        return d
+    }()
 
     /// 읽지 못한 저장소는 nil
     static func runs(_ repo: String) async -> [Run]? {
-        let args = ["api", "repos/\(Config.org)/\(repo)/actions/runs?per_page=30", "--jq", runFilter]
-        guard let r = try? await gh(args), r.code == 0,
-              let found = try? decoder.decode([Run].self, from: r.out) else { return nil }
+        guard let data = try? await Transport.get("repos/\(Config.org)/\(repo)/actions/runs?per_page=30"),
+              let page = try? snake.decode(RunPage.self, from: data) else { return nil }
         // 응답은 최신순이다. 같은 워크플로·브랜치의 가장 최근 실행만 last로 표시한다.
         var seen = Set<String>()
-        var rows: [Run] = []
-        for var run in found {
-            let key = "\(run.wid) \(run.branch ?? "")"
-            run.repo = repo
-            run.last = !seen.contains(key)
-            if run.end != "skipped" { seen.insert(key) }
-            rows.append(run)
+        return page.workflowRuns.map { row in
+            let key = "\(row.workflowId) \(row.headBranch ?? "")"
+            let last = !seen.contains(key)
+            if row.conclusion != "skipped" { seen.insert(key) }
+            return Run(id: row.id, num: row.runNumber, flow: row.name, title: row.displayTitle, url: row.htmlUrl,
+                       who: row.triggeringActor?.login ?? row.actor?.login ?? "ghost", branch: row.headBranch,
+                       state: row.status, end: row.conclusion, start: row.runStartedAt, updated: row.updatedAt,
+                       repo: repo, last: last)
         }
-        return rows
     }
 
     static func jobs(_ run: Run) async -> [Job]? {
-        guard let repo = run.repo else { return nil }
-        let args = ["api", "repos/\(Config.org)/\(repo)/actions/runs/\(run.id)/jobs?per_page=50", "--jq", jobFilter]
-        guard let r = try? await gh(args), r.code == 0 else { return nil }
-        return try? decoder.decode([Job].self, from: r.out)
+        let path = "repos/\(Config.org)/\(run.repo)/actions/runs/\(run.id)/jobs?per_page=50"
+        guard let data = try? await Transport.get(path),
+              let page = try? snake.decode(JobPage.self, from: data) else { return nil }
+        return page.jobs.map { row in
+            let steps = row.steps ?? []
+            return Job(name: row.name, state: row.status, end: row.conclusion,
+                       done: steps.filter { $0.status == "completed" }.count, of: steps.count,
+                       step: steps.first { $0.status == "in_progress" }?.name)
+        }
     }
 }

@@ -17,6 +17,8 @@ struct CodexReview: Hashable {
     var findings: [Finding]
     /// 앞 리뷰의 지적 가운데 아직 해결로 표시되지 않은 수
     var leftover: Int
+    /// 리뷰한 커밋의 앞 일곱 자리. 꼬리말 `Codex 자동 리뷰 · 8519452`에서 읽는다
+    var commit: String?
 
     static func parse(_ body: String) -> CodexReview? {
         guard body.contains("<!-- codex-review -->") else { return nil }
@@ -30,7 +32,14 @@ struct CodexReview: Hashable {
             return Finding(severity: cells[1], summary: cells[cells.count - 1])
         }
         let before = rows(lines, under: "### 앞 지적 처리").filter { !($0.last ?? "").hasPrefix("해결") }
-        return CodexReview(level: level, verdict: verdict, findings: found, leftover: before.count)
+        return CodexReview(level: level, verdict: verdict, findings: found, leftover: before.count, commit: commit(lines))
+    }
+
+    private static func commit(_ lines: [String]) -> String? {
+        guard let line = lines.last(where: { $0.contains("Codex 자동 리뷰 · ") }) else { return nil }
+        let rest = line.components(separatedBy: "Codex 자동 리뷰 · ").last ?? ""
+        let sha = String(rest.prefix { $0.isHexDigit })
+        return sha.count >= 7 ? sha : nil
     }
 
     /// 제목 바로 아래 표에서 첫 칸이 번호인 줄만 꺼낸다

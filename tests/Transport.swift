@@ -1,0 +1,29 @@
+import Foundation
+
+/// 네트워크 대신 정해 둔 응답을 돌려준다. 조직과 사람 이름은 지어낸 것이다.
+enum Transport {
+    static let wrongOrg = ""
+
+    static func graphql(_ body: Data) async throws -> Data {
+        let text = String(decoding: body, as: UTF8.self)
+        if text.contains("nodes(ids:") {
+            let review = "<!-- codex-review -->\\n**판정**: 🔴 머지 금지 · 고쳐야 합니다.\\n\\n### 지적\\n\\n| # | 심각도 | 위치 | 요약 |\\n|---|---|---|---|\\n| 1 | 높음 | `a:1` | 빠졌습니다. |\\n\\n<sub>Codex 자동 리뷰 · abcdef1 · 1개 파일</sub>"
+            func pull(_ number: Int, _ oid: String, _ extra: String) -> String {
+                "{\"url\":\"https://github.com/acme/app/pull/\(number)\",\"author\":{\"login\":\"kim\"},\"commits\":{\"nodes\":[{\"commit\":{\"oid\":\"\(oid)\",\"committedDate\":\"2026-01-02T00:00:00Z\"}}]},\"comments\":{\"nodes\":[{\"author\":{\"login\":\"bot\"},\"createdAt\":\"2026-01-01T00:00:00Z\",\"url\":\"https://github.com/c\",\"body\":\"\(review)\"}\(extra)]}}"
+            }
+            let reply = ",{\"author\":{\"login\":\"kim\"},\"createdAt\":\"2026-01-03T00:00:00Z\",\"url\":\"https://github.com/d\",\"body\":\"고쳤습니다\"}"
+            return Data("{\"data\":{\"nodes\":[\(pull(1, "abcdef1999", reply)),\(pull(2, "0123456789", "")),null]}}".utf8)
+        }
+        return Data(#"{"data":{"search":{"issueCount":1,"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"id":"P1","number":1,"title":"제목","url":"https://github.com/acme/app/pull/1","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-02T00:00:00Z","repository":{"name":"app"},"author":{"__typename":"User","login":"kim"},"isDraft":false,"reviewDecision":null,"mergeable":"CONFLICTING","reviewRequests":{"nodes":[{"requestedReviewer":{"login":"lee"}},{"requestedReviewer":{}}]},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE"}}}]}},{"id":"P2","number":2,"title":"둘","url":"https://github.com/acme/app/pull/2","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-02T00:00:00Z","repository":{"name":"app"},"author":null,"isDraft":true,"reviewDecision":"APPROVED","mergeable":"UNKNOWN","reviewRequests":{"nodes":[]},"commits":{"nodes":[{"commit":{"statusCheckRollup":null}}]}}]}}}"#.utf8)
+    }
+
+    static func get(_ path: String) async throws -> Data {
+        if path.contains("/jobs") {
+            return Data(#"{"total_count":1,"jobs":[{"id":1,"name":"build","status":"in_progress","conclusion":null,"steps":[{"name":"준비","status":"completed","number":1},{"name":"빌드","status":"in_progress","number":2},{"name":"정리","status":"pending","number":3}]}]}"#.utf8)
+        }
+        func run(_ id: Int, _ status: String, _ end: String) -> String {
+            "{\"id\":\(id),\"run_number\":\(id),\"name\":\"ci\",\"display_title\":\"t\",\"html_url\":\"https://github.com/r\",\"triggering_actor\":{\"login\":\"kim\"},\"actor\":null,\"head_branch\":\"main\",\"workflow_id\":7,\"status\":\"\(status)\",\"conclusion\":\(end),\"run_started_at\":\"2026-01-01T00:00:00Z\",\"updated_at\":\"2026-01-01T00:01:00Z\"}"
+        }
+        return Data("{\"total_count\":2,\"workflow_runs\":[\(run(2, "in_progress", "null")),\(run(1, "completed", "\"failure\""))]}".utf8)
+    }
+}
