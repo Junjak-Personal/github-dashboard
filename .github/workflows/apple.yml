@@ -29,6 +29,8 @@ jobs:
           APP="build/Release/GH Status.app"
           codesign --verify --deep --strict --verbose=2 "$APP"
           codesign -d --entitlements - "$APP/Contents/PlugIns/GHStatusWidget.appex"
+          # 위젯의 칸 버튼은 이 정보가 있어야 눌린다
+          grep -l ShowList "$APP/Contents/PlugIns/GHStatusWidget.appex/Contents/Resources/Metadata.appintents/"*
           lipo -archs "$APP/Contents/MacOS/GH Status"
       - name: Build phone app
         run: |
