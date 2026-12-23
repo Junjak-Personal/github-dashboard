@@ -385,8 +385,8 @@ function row(p) {
   if (r) {
     mark(true, LEVEL[r.level], "Codex " + (counts(r) || (r.left ? "앞 지적 " + r.left + "건 남음" : r.level === "🟢" ? "지적 없음" : "확인 필요")));
     mark(c.replied, "blue", "댓글 달림");
-    mark(c.pushed, "purple", "수정 올림, 재리뷰 대기");
-    mark(!c.replied && c.step === "todo", "red", "대응 전");
+    mark(c.pushed && !running(p), "purple", "수정 올림, 재리뷰 대기");
+    mark(!c.replied && c.step === "todo" && !running(p), "red", "대응 전");
   }
   if (st.kind === "pr" && st.tabs.pr === "wait") for (const w of p.waits.filter(w => days(w.at) >= 2)) mark(true, days(w.at) >= 5 ? "red" : "amber", w.who + " " + days(w.at) + "일째 대기");
   mark(p.ci === "FAILURE" || p.ci === "ERROR", "red", "검사 실패");
