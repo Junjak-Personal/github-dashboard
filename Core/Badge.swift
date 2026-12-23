@@ -1,17 +1,47 @@
 import SwiftUI
 
 extension Tone {
-    func color(dark: Bool) -> Color {
-        let hex: UInt32
+    struct PillStyle {
+        let text: Color
+        let fill: Color
+        let stroke: Color
+    }
+
+    private static func rgb(_ hex: UInt32, alpha: Double = 1) -> Color {
+        Color(
+            red: Double(hex >> 16 & 255) / 255,
+            green: Double(hex >> 8 & 255) / 255,
+            blue: Double(hex & 255) / 255,
+            opacity: alpha
+        )
+    }
+
+    /// 행 좌측 상태 점(Dot) 색. 초록(완료·지적 없음)을 포함한 시그널 의미를 유지한다
+    func dotColor(dark: Bool) -> Color {
         switch self {
-        case .green: hex = dark ? 0x5FD38A : 0x11703A
-        case .red: hex = dark ? 0xFF8A80 : 0xB3190F
-        case .amber: hex = dark ? 0xF2C14E : 0x7D5200
-        case .blue: hex = dark ? 0x7DB4FF : 0x1858B8
-        case .purple: hex = dark ? 0xC9A2FF : 0x6B35B5
-        case .gray: hex = dark ? 0xB4BEC7 : 0x4D5861
+        case .green: return Self.rgb(dark ? 0x5FD38A : 0x11703A)
+        case .amber: return Self.rgb(dark ? 0xE3C168 : 0xB45309)
+        case .red: return Self.rgb(dark ? 0xE98C8C : 0xB91C1C)
+        case .gray: return Self.rgb(dark ? 0xA6B0BC : 0x6B7280)
         }
-        return Color(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
+    }
+
+    /// 배지(Badge) 색. 차분한 무채색 기본 + 절제된 앰버/레드 2색 시그널(Screen/index.html과 1:1 일치)
+    func pillStyle(dark: Bool) -> PillStyle {
+        switch self {
+        case .amber:
+            return dark
+                ? PillStyle(text: Self.rgb(0xE3C168), fill: Self.rgb(0xEAB308, alpha: 0.13), stroke: Self.rgb(0xEAB308, alpha: 0.22))
+                : PillStyle(text: Self.rgb(0x92400E), fill: Self.rgb(0xFEFCE8), stroke: Self.rgb(0xFDE68A))
+        case .red:
+            return dark
+                ? PillStyle(text: Self.rgb(0xE98C8C), fill: Self.rgb(0xF87171, alpha: 0.14), stroke: Self.rgb(0xF87171, alpha: 0.24))
+                : PillStyle(text: Self.rgb(0xB91C1C), fill: Self.rgb(0xFEF2F2), stroke: Self.rgb(0xFECACA))
+        case .gray, .green:
+            return dark
+                ? PillStyle(text: Self.rgb(0xA6B0BC), fill: Color.white.opacity(0.06), stroke: Color.white.opacity(0.08))
+                : PillStyle(text: Self.rgb(0x4B5563), fill: Self.rgb(0xF3F4F6), stroke: Self.rgb(0xE5E7EB))
+        }
     }
 }
 
@@ -21,13 +51,14 @@ struct Badge: View {
 
     var body: some View {
         if let tone = tag.tone {
-            let color = tone.color(dark: scheme == .dark)
+            let style = tone.pillStyle(dark: scheme == .dark)
             Text(tag.text)
                 .fontWeight(.semibold)
-                .foregroundStyle(color)
+                .foregroundStyle(style.text)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 1)
-                .background(Capsule().fill(color.opacity(0.18)))
+                .background(Capsule().fill(style.fill))
+                .overlay(Capsule().strokeBorder(style.stroke, lineWidth: 0.75))
         } else {
             Text(tag.text)
                 .fontWeight(tag.strong ? .semibold : .regular)
@@ -36,7 +67,7 @@ struct Badge: View {
     }
 }
 
-/// Codex 최근 판정을 나타내는 점. 리뷰가 없으면 빈 동그라미
+/// 상태 점. 리뷰가 없으면 빈 동그라미
 struct Dot: View {
     @Environment(\.colorScheme) private var scheme
     let tone: Tone?
@@ -44,7 +75,7 @@ struct Dot: View {
     var body: some View {
         Group {
             if let tone {
-                Circle().fill(tone.color(dark: scheme == .dark))
+                Circle().fill(tone.dotColor(dark: scheme == .dark))
             } else {
                 Circle().strokeBorder(Color.secondary.opacity(0.6), lineWidth: 1)
             }

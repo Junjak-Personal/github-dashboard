@@ -264,7 +264,7 @@ final class Store: ObservableObject {
                     url: item.url,
                     who: item.who,
                     level: codex[item.url]?.tone,
-                    tags: item.states(codex[item.url])
+                    tags: item.states(codex[item.url], compact: true)
                 )
             }
             return WidgetStatus.Group(id: id, name: name, count: rows.count, lines: lines)

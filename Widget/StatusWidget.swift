@@ -48,8 +48,8 @@ struct Provider: TimelineProvider {
             failed: 0,
             groups: [
                 WidgetStatus.Group(id: "review", name: "리뷰 요청", count: 3, lines: [
-                    WidgetStatus.Line(repo: "web", num: 142, title: "목록 조회 속도 개선", url: "https://github.com/acme/web/pull/142", who: "kim", level: .amber, tags: [Tag(text: "Codex 중간 1", tone: .amber), Tag(text: "검사 통과", tone: .green)]),
-                    WidgetStatus.Line(repo: "api", num: 88, title: "로그인 화면 오류 수정", url: "https://github.com/acme/api/pull/88", who: "park", level: .green, tags: [Tag(text: "승인됨", tone: .green)]),
+                    WidgetStatus.Line(repo: "web", num: 142, title: "목록 조회 속도 개선", url: "https://github.com/acme/web/pull/142", who: "kim", level: .amber, tags: [Tag(text: "Codex 중간 1", tone: .amber), Tag(text: "재리뷰 대기", tone: .gray)]),
+                    WidgetStatus.Line(repo: "api", num: 88, title: "로그인 화면 오류 수정", url: "https://github.com/acme/api/pull/88", who: "park", level: .green, tags: []),
                 ]),
                 WidgetStatus.Group(id: "mine", name: "내 PR", count: 4, lines: []),
                 WidgetStatus.Group(id: "ready", name: "머지 가능", count: 2, lines: []),
@@ -74,6 +74,7 @@ struct Provider: TimelineProvider {
 }
 
 private struct Figure: View {
+    @Environment(\.colorScheme) private var scheme
     let name: String
     let value: Int
     var hot = false
@@ -85,7 +86,7 @@ private struct Figure: View {
             Text(String(value))
                 .bold()
                 .monospacedDigit()
-                .foregroundStyle(hot && value > 0 ? Color.red : Color.primary)
+                .foregroundStyle(hot && value > 0 ? Tone.red.dotColor(dark: scheme == .dark) : Color.primary)
         }
         .font(.caption)
         .lineLimit(1)
@@ -196,7 +197,7 @@ private struct Board: View {
                     .bold()
                     .lineLimit(1)
                 if status.running > 0 {
-                    Badge(tag: Tag(text: "실행 \(status.running)", tone: .blue)).font(.caption2)
+                    Badge(tag: Tag(text: "실행 \(status.running)", tone: .gray)).font(.caption2)
                 }
                 if status.failed > 0 {
                     Badge(tag: Tag(text: "실패 \(status.failed)", tone: .red)).font(.caption2)
