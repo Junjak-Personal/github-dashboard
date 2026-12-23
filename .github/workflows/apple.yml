@@ -59,23 +59,3 @@ jobs:
           set -o pipefail
           xcodebuild -project GHStatus.xcodeproj -target GHStatusPhone -configuration Release -sdk iphonesimulator \
             CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build" OBJROOT="$PWD/build/obj" build 2>&1 | tee build.log | grep -E 'error:|warning:|BUILD' | sort -u
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dmg
-          path: dist/GH-Status.dmg
-  release:
-    needs: apps
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: dmg
-      - name: Put on the release page
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release view v1.0 >/dev/null 2>&1 || gh release create v1.0 --title "GH Status" --notes "Mac은 GH-Status.dmg, 윈도우는 GH-Status-windows.zip을 받으세요. main이 바뀌면 파일도 새로 바뀝니다." || true
-          gh release upload v1.0 GH-Status.dmg --clobber
