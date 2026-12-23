@@ -1,0 +1,78 @@
+{
+ "data": {
+  "organization": {
+   "repositories": {
+    "pageInfo": {
+     "hasNextPage": false,
+     "endCursor": null
+    },
+    "nodes": [
+     {
+      "name": "app",
+      "milestones": {
+       "nodes": [
+        {
+         "number": 10,
+         "title": "P10 권한과 팀",
+         "url": "https://github.com/acme/app/milestone/10",
+         "dueOn": null,
+         "createdAt": "2026-01-01T00:00:00Z",
+         "updatedAt": "2026-01-02T00:00:00Z",
+         "open": {
+          "totalCount": 5
+         },
+         "closed": {
+          "totalCount": 1
+         },
+         "pulls": {
+          "totalCount": 0
+         }
+        },
+        {
+         "number": 2,
+         "title": "P2 화면 정리",
+         "url": "https://github.com/acme/app/milestone/2",
+         "dueOn": "2026-01-05T00:00:00Z",
+         "createdAt": "2026-01-01T00:00:00Z",
+         "updatedAt": "2026-01-02T00:00:00Z",
+         "open": {
+          "totalCount": 3
+         },
+         "closed": {
+          "totalCount": 9
+         },
+         "pulls": {
+          "totalCount": 2
+         }
+        },
+        {
+         "number": 3,
+         "title": "P3 끝난 일",
+         "url": "https://github.com/acme/app/milestone/3",
+         "dueOn": null,
+         "createdAt": "2026-01-01T00:00:00Z",
+         "updatedAt": "2026-01-02T00:00:00Z",
+         "open": {
+          "totalCount": 0
+         },
+         "closed": {
+          "totalCount": 4
+         },
+         "pulls": {
+          "totalCount": 0
+         }
+        }
+       ]
+      }
+     },
+     {
+      "name": "api",
+      "milestones": {
+       "nodes": []
+      }
+     }
+    ]
+   }
+  }
+ }
+}

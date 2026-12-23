@@ -1,0 +1,28 @@
+{
+ "data": {
+  "viewer": {
+   "login": "lee"
+  },
+  "search": {
+   "issueCount": 2,
+   "pageInfo": {
+    "hasNextPage": false,
+    "endCursor": null
+   },
+   "nodes": [
+    {
+     "number": 1,
+     "url": "https://github.com/acme/app/issues/1",
+     "milestone": {
+      "url": "https://github.com/acme/app/milestone/2"
+     }
+    },
+    {
+     "number": 2,
+     "url": "https://github.com/acme/app/issues/2",
+     "milestone": null
+    }
+   ]
+  }
+ }
+}

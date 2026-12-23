@@ -1,0 +1,104 @@
+{
+ "data": {
+  "node": {
+   "field": {
+    "options": [
+     {
+      "name": "할 일"
+     },
+     {
+      "name": "진행 중"
+     },
+     {
+      "name": "완료"
+     }
+    ]
+   },
+   "items": {
+    "pageInfo": {
+     "hasNextPage": false,
+     "endCursor": null
+    },
+    "nodes": [
+     {
+      "isArchived": false,
+      "fieldValueByName": {
+       "name": "진행 중"
+      },
+      "content": {
+       "__typename": "Issue",
+       "createdAt": "2026-01-01T00:00:00Z",
+       "updatedAt": "2026-01-02T00:00:00Z",
+       "assignees": {
+        "nodes": [
+         {
+          "login": "lee"
+         }
+        ]
+       },
+       "number": 1,
+       "title": "로그인 고치기",
+       "url": "https://github.com/acme/app/issues/1",
+       "issueState": "OPEN",
+       "repository": {
+        "name": "app"
+       },
+       "labels": {
+        "nodes": []
+       },
+       "milestone": {
+        "title": "P2 화면 정리"
+       }
+      }
+     },
+     {
+      "isArchived": false,
+      "fieldValueByName": {
+       "name": "완료"
+      },
+      "content": {
+       "__typename": "PullRequest",
+       "createdAt": "2026-01-01T00:00:00Z",
+       "updatedAt": "2026-01-02T00:00:00Z",
+       "assignees": {
+        "nodes": [
+         {
+          "login": "lee"
+         }
+        ]
+       },
+       "number": 9,
+       "title": "색 정리",
+       "url": "https://github.com/acme/web/pull/9",
+       "pullState": "MERGED",
+       "isDraft": false,
+       "repository": {
+        "name": "web"
+       },
+       "author": {
+        "login": "kim"
+       }
+      }
+     },
+     {
+      "isArchived": false,
+      "fieldValueByName": null,
+      "content": {
+       "__typename": "DraftIssue",
+       "createdAt": "2026-01-01T00:00:00Z",
+       "updatedAt": "2026-01-02T00:00:00Z",
+       "assignees": {
+        "nodes": [
+         {
+          "login": "lee"
+         }
+        ]
+       },
+       "title": "메모 한 줄"
+      }
+     }
+    ]
+   }
+  }
+ }
+}

@@ -11,7 +11,8 @@ static class FakeGh
         if (path == "graphql")
         {
             string body = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8).ReadToEnd();
-            name = body.Contains("nodes(ids:") ? "codex" : body.Contains("organization(") ? "repos"
+            name = body.Contains("milestones(first") ? "miles" : body.Contains("milestone{url}") ? "mine" : body.Contains("projectsV2(") ? "projects" : body.Contains("ProjectV2{") ? "board"
+                : body.Contains("nodes(ids:") ? "codex" : body.Contains("organization(") ? "repos"
                 : body.Contains("is:issue") ? "issues" : body.Contains("search(") ? "prs" : "viewer";
         }
         byte[] data = File.ReadAllBytes(Path.Combine(Environment.GetEnvironmentVariable("FAKE_GH_DATA"), name + ".json"));

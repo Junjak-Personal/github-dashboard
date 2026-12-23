@@ -106,6 +106,10 @@ h2{font-size:16px;margin:10px 0 6px}
 .dd ul{position:absolute;z-index:9;top:44px;left:0;min-width:100%;max-height:320px;overflow-y:auto;padding:4px;background:var(--card);border:1px solid var(--bar);border-radius:10px;box-shadow:0 8px 24px #0005}.dd.sort ul{left:auto;right:0}
 .dd li{padding:7px 10px;border-radius:7px;font-size:14px;white-space:nowrap;cursor:pointer}.dd li:hover,.dd li:focus{background:color-mix(in srgb,var(--ink) 12%,transparent);outline:0}.dd li[aria-selected=true]{font-weight:700}
 @media(min-width:1280px){.app .wrap{width:100%;max-width:1900px;padding-left:24px;padding-right:24px}.app .grid{grid-template-columns:minmax(0,1fr) clamp(300px,24vw,420px)}}
+#list .group{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding:16px 0 6px;border:0;font-size:15px}#list .group:first-child{padding-top:8px}.group span{font-size:13px;color:var(--mute)}
+.mile{display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,26%) 58px;gap:12px;align-items:center}.mile .num{text-align:right;font-size:13px;font-variant-numeric:tabular-nums;font-weight:600}
+.prog{height:8px;border-radius:4px;background:color-mix(in srgb,var(--ink) 14%,transparent);overflow:hidden}.prog i{display:block;height:100%;border-radius:4px;background:light-dark(#1858b8,#7db4ff)}.prog .full{background:light-dark(#11703a,#5fd38a)}
+.dd.proj .btn{max-width:260px}.tabs.many{grid-auto-columns:minmax(120px,1fr);overflow-x:auto;scrollbar-width:thin}
 </style>
 </head>
 <body>
@@ -131,6 +135,8 @@ h2{font-size:16px;margin:10px 0 6px}
 <div class="kinds" role="tablist" aria-label="종류">
  <button role="tab" id="kind-pr" aria-selected="true">PR</button>
  <button role="tab" id="kind-issue" aria-selected="false">이슈</button>
+ <button role="tab" id="kind-mile" aria-selected="false">마일스톤</button>
+ <button role="tab" id="kind-proj" aria-selected="false">프로젝트</button>
  <button role="tab" id="kind-action" aria-selected="false">Actions</button>
  <button role="tab" id="kind-codex" aria-selected="false">Codex</button>
  <button class="btn" id="pick" aria-expanded="false" aria-controls="picker">불러올 저장소: 전체</button>
@@ -152,6 +158,7 @@ h2{font-size:16px;margin:10px 0 6px}
   <div class="tools">
    <button class="btn set" id="clear" hidden></button>
    <input type="search" id="q" placeholder="제목, 번호 검색" aria-label="검색">
+   <select id="proj" aria-label="프로젝트"></select>
    <select id="who" aria-label="작성자"></select>
    <select id="sort" aria-label="정렬"><option value="new">최근 갱신순</option><option value="old">오래 열린 순</option></select>
    <label id="draftBox"><input type="checkbox" id="draft">초안 숨기기</label>
@@ -161,7 +168,7 @@ h2{font-size:16px;margin:10px 0 6px}
  </main>
  <aside class="side">
   <section class="panel"><div class="hd"><h2>저장소별</h2><button type="button" id="barAll">전체 선택</button><button type="button" id="barNone">전체 취소</button></div><p class="hint">드래그로 여러 개를 고릅니다.</p><div class="bars" id="byRepo"></div></section>
-  <section class="panel"><h2>작성자별</h2><div class="bars" id="byWho"></div></section>
+  <section class="panel" id="whoBox"><h2 id="whoName">작성자별</h2><div class="bars" id="byWho"></div></section>
  </aside>
 </div>
 </div>
@@ -186,15 +193,19 @@ const host = (() => {
 const TABS = {
   pr: [["review", "리뷰 요청", p => p.asked], ["mine", "내 PR", p => p.who === ME], ["team", "팀 전체", p => !p.bot], ["bot", "봇", p => p.bot]],
   issue: [["mine", "내 담당", () => "assignee:" + ME], ["wrote", "내가 작성", () => "author:" + ME], ["team", "전체", () => ""]],
+  mile: [["all", "전체", () => true], ["mine", "내 담당 있음", m => m.mine], ["due", "기한 2주 안·지남", m => m.open && left(m) <= 14], ["done", "닫아도 됨", m => m.closed && !m.open]],
+  proj: [], // 프로젝트마다 상태 이름이 달라서 읽은 뒤에 정해진다
   // 실패: 같은 저장소·워크플로·브랜치의 가장 최근 실행이 실패로 끝난 것만(다시 성공한 것은 뺀다)
   action: [["run", "진행 중", p => p.state !== "completed"], ["fail", "실패", p => p.last && p.bad], ["mine", "내가 실행", p => p.who === ME], ["team", "전체", () => true]],
   codex: [["todo", "처리 필요"], ["wait", "재리뷰 대기"], ["clean", "지적 없음"], ["none", "리뷰 전"]],
 };
+const tabsOf = () => st.kind === "proj" ? board.cols.map(c => [c, c]) : TABS[st.kind];
 const KINDS = Object.keys(TABS), RUN_REPOS = 20;
 const st = Object.assign({ kind: "pr", tabs: { pr: "review", issue: "mine", codex: "todo" }, watch: [], repos: [], sort: "new", draft: false, pin: false },
   read(localStorage, "pr-view"), { q: "", who: "" }, read(sessionStorage, "pr-filter"));
-st.tabs = { action: "run", codex: "todo", ...st.tabs };
+st.tabs = { mile: "all", action: "run", codex: "todo", ...st.tabs };
 let prs = null, issues = null, runs = null, names = read(localStorage, "pr-repos") || [];
+let miles = read(localStorage, "mile-live"), board = read(localStorage, "board-live");
 let codex = read(localStorage, "codex-live") || {};
 let busy = false, again = false, live = false, shown = "";
 
@@ -209,7 +220,7 @@ const ago = iso => {
 };
 const count = (rows, key) => Object.entries(rows.reduce((a, p) => (a[p[key]] = (a[p[key]] || 0) + 1, a), {})).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
-const cur = () => ({ pr: prs, issue: issues, action: runs, codex: prs })[st.kind];
+const cur = () => ({ pr: prs, issue: issues, action: runs, codex: prs, mile: miles, proj: board })[st.kind];
 /* watch: 불러올 저장소(저장된 설정), repos: 그 안에서 잠깐 거르는 저장소별 필터. 둘 다 비면 전체 */
 const watched = n => !st.watch.length || st.watch.includes(n);
 const scope = () => st.repos.length ? st.repos : st.watch;
@@ -218,6 +229,8 @@ const scope = () => st.repos.length ? st.repos : st.watch;
 function rowsOf(id, every) {
   const rows = (st.kind === "pr"
     ? prs.prs.filter(TABS.pr.find(t => t[0] === id)[2]).filter(p => !st.draft || !p.draft)
+    : st.kind === "mile" ? miles.rows.filter(TABS.mile.find(t => t[0] === id)[2])
+    : st.kind === "proj" ? board.rows.filter(p => p.status === id)
     : st.kind === "codex" ? prs.prs.filter(p => !p.bot && codex[p.url]?.step === id)
     : st.kind === "action" ? runs.rows.filter(TABS.action.find(t => t[0] === id)[2])
     : issues.views[id].rows).filter(p => watched(p.repo));
@@ -327,7 +340,7 @@ function picker() {
 const pill = (tone, text) => el("span", "p " + tone, text);
 const LEVEL = { "🔴": "red", "🟡": "amber", "🟢": "green" };
 function row(p) {
-  const li = el("li"), a = el("a"), top = el("div", "m"), m = el("div", "m"), pull = st.kind !== "issue" && st.kind !== "action";
+  const li = el("li"), a = el("a"), top = el("div", "m"), m = el("div", "m"), pull = st.kind === "pr" || st.kind === "codex";
   if (/^https:\/\/github\.com\//.test(p.url)) { a.href = p.url; a.target = "_blank"; a.rel = "noopener"; }
   li.append(a);
   const say = (yes, text) => yes && m.append(el("span", "", text)), mark = (yes, tone, text) => yes && top.append(pill(tone, text));
@@ -362,11 +375,12 @@ function row(p) {
   mark(p.review === "APPROVED", "green", "승인됨");
   mark(p.review === "CHANGES_REQUESTED", "red", "수정 요청");
   mark(p.conflict, "red", "충돌");
+  if (st.kind === "proj") mark(true, p.state === "MERGED" ? "purple" : p.state === "CLOSED" ? "green" : p.state ? "blue" : "gray", { MERGED: "PR 머지됨", CLOSED: p.type === "Issue" ? "이슈 닫힘" : "PR 닫힘", OPEN: p.type === "Issue" ? "이슈 열림" : "PR 열림" }[p.state] || "메모");
   mark(p.draft, "gray", "초안");
   mark(p.to && !p.to.length, "amber", "담당 없음");
   for (const l of p.labels || []) mark(true, "gray", l);
   const d = Math.floor((Date.now() - Date.parse(p.created)) / DAY);
-  say(true, p.repo + " #" + p.num); say(true, p.who);
+  say(true, p.repo + (p.num ? " #" + p.num : "")); say(st.kind !== "proj", p.who); say(p.ms, p.ms);
   if (pull && d >= 7) mark(true, "amber", d + "일째 열림"); else say(true, d ? d + "일째 열림" : "24시간 안에 올림");
   say(true, "갱신 " + ago(p.updated));
   say(p.to?.length, "담당 " + p.to?.join(", "));
@@ -415,12 +429,21 @@ function draw() {
   when(); keep();
   for (const f of synced) f();
   $("part").hidden = true;
+  const mile = st.kind === "mile", proj = st.kind === "proj";
+  document.querySelector(".dd.proj").hidden = !proj; document.querySelector(".dd.who").hidden = document.querySelector(".dd.sort").hidden = $("whoBox").hidden = mile;
+  $("whoName").textContent = proj ? "담당자별" : "작성자별";
   if (!cur()) { for (const id of ["tabs", "byRepo", "byWho", "list"]) $(id).replaceChildren();
     $("list").append(el("li", "empty", busy ? "읽는 중입니다" : "아직 읽은 목록이 없습니다. 지금 갱신을 눌러 주세요."));
     return;
   }
+  if (proj && !board.cols.includes(st.tabs.proj)) st.tabs.proj = board.cols.find(c => board.rows.some(r => r.status === c)) || board.cols[0];
+  if (proj) {
+    $("proj").replaceChildren(...board.list.map(p => new Option(p.title + " (" + p.n + ")", p.number)));
+    $("proj").value = st.proj;
+  }
   const tab = st.tabs[st.kind];
-  $("tabs").replaceChildren(...TABS[st.kind].map(([id, name]) => {
+  $("tabs").classList.toggle("many", proj && board.cols.length > 5);
+  $("tabs").replaceChildren(...tabsOf().map(([id, name]) => {
     const b = el("button"), c = total(id); b.type = "button"; b.id = "tab-" + id;
     b.setAttribute("aria-pressed", tab === id);
     b.append(el("b", "", c.n.toLocaleString("ko-KR") + (c.floor ? "+" : "")), name);
@@ -429,7 +452,7 @@ function draw() {
   }));
   const whos = count(rowsOf(tab), "who");
   if (st.who && !whos.some(r => r[0] === st.who)) whos.push([st.who, 0]);
-  $("who").replaceChildren(new Option("모든 작성자", ""), ...whos.map(([n, c]) => new Option(n + " (" + c + ")", n)));
+  $("who").replaceChildren(new Option(proj ? "모든 담당자" : "모든 작성자", ""), ...whos.map(([n, c]) => new Option(n + " (" + c + ")", n)));
   $("who").value = st.who;
   for (const f of synced) f();
   if (total(tab).more) {
@@ -440,15 +463,19 @@ function draw() {
     $("part").hidden = false;
     $("part").textContent = (runs.watch.length ? "저장소마다" : "최근 푸시된 저장소 " + runs.repos + "개에서") + " 최근 실행 30건까지 읽었습니다. 진행 중인 것은 1분마다 다시 읽습니다." + (runs.failed ? " " + runs.failed + "개 저장소는 읽지 못했습니다." : "");
   }
+  if (proj && (board.error || board.cut || !board.list.length)) {
+    $("part").hidden = false;
+    $("part").textContent = board.error || (board.cut ? "항목이 많아 2,000건까지만 읽었습니다." : "이 계정에 보이는 프로젝트가 없습니다.");
+  }
   const rows = visible();
-  $("list").replaceChildren(...(rows.length ? rows.map(row) : [el("li", "empty", { pr: "조건에 맞는 PR이 없습니다", issue: "조건에 맞는 이슈가 없습니다", action: "조건에 맞는 실행이 없습니다", codex: "조건에 맞는 PR이 없습니다" }[st.kind])]));
+  $("list").replaceChildren(...(rows.length ? mile ? mileRows(rows) : rows.map(row) : [el("li", "empty", { pr: "조건에 맞는 PR이 없습니다", issue: "조건에 맞는 이슈가 없습니다", action: "조건에 맞는 실행이 없습니다", mile: "조건에 맞는 마일스톤이 없습니다", proj: "조건에 맞는 항목이 없습니다", codex: "조건에 맞는 PR이 없습니다" }[st.kind])]));
   bars($("byRepo"), "repo"); bars($("byWho"), "who");
   // 보는 조건이 바뀌면 목록을 맨 위로, 자동 갱신이면 보던 자리 그대로
   const now = JSON.stringify([st.kind, tab, st.watch, st.repos, st.who, st.q, st.sort, st.draft]);
   if (now !== shown) { shown = now; $("list").scrollTop = 0; }
 }
 /* 기본 select는 Mac 앱 창에서 목록이 열리지 않을 수 있어 목록을 직접 그린다. 값은 숨긴 select가 그대로 갖는다 */
-const synced = ["who", "sort"].map(id => {
+const synced = ["proj", "who", "sort"].map(id => {
   const s = $(id), box = el("div", "dd " + id), b = el("button", "btn"), list = el("ul"), label = s.getAttribute("aria-label");
   s.hidden = true; s.after(box); box.append(b, list);
   b.type = "button"; b.setAttribute("aria-haspopup", "listbox"); list.setAttribute("role", "listbox"); list.setAttribute("aria-label", label);
@@ -478,8 +505,11 @@ const synced = ["who", "sort"].map(id => {
   box.addEventListener("focusout", e => { if (e.relatedTarget && !box.contains(e.relatedTarget)) show(false); });
   return () => { b.textContent = text(); b.setAttribute("aria-label", label + ": " + text()); };
 });
+const old = d => !d || Date.now() - Date.parse(d.at) > EVERY;
+$("proj").onchange = e => { st.proj = +e.target.value; st.who = ""; keep(); load(); };
 for (const k of KINDS) $("kind-" + k).onclick = () => {
   st.kind = k; st.who = ""; draw();
+  if (live && k === "mile" && old(miles) || live && k === "proj" && (old(board) || board.error)) load();
   if (live && k === "action" && (!runs || Date.now() - Date.parse(runs.at) > EVERY || !same(runs.watch, st.watch))) load();
   if (live && k === "issue" && (!issues || Date.now() - Date.parse(issues.at) > EVERY || !same(issues.repos, scope()) || issues.sort !== st.sort)) load();
 };
@@ -500,7 +530,7 @@ $("rq").oninput = picker;
 /* ---- gh로 읽기 (조회 전용) ---- */
 const BASE = "id number title url createdAt updatedAt repository{name} author{__typename login}";
 const Q_PR = `query($q:String!,$c:String){viewer{login} search(query:$q,type:ISSUE,first:50,after:$c){issueCount pageInfo{hasNextPage endCursor} nodes{... on PullRequest{${BASE} isDraft reviewDecision mergeable reviewRequests(first:30){nodes{requestedReviewer{... on User{login}}}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}`;
-const Q_ISSUE = `query($q:String!,$c:String){viewer{login} search(query:$q,type:ISSUE,first:100,after:$c){issueCount pageInfo{hasNextPage endCursor} nodes{... on Issue{${BASE} assignees(first:10){nodes{login}} labels(first:10){nodes{name}}}}}}`;
+const Q_ISSUE = `query($q:String!,$c:String){viewer{login} search(query:$q,type:ISSUE,first:100,after:$c){issueCount pageInfo{hasNextPage endCursor} nodes{... on Issue{${BASE} assignees(first:10){nodes{login}} labels(first:10){nodes{name}} milestone{title}}}}}`;
 const Q_REPOS = `query($o:String!,$c:String){organization(login:$o){repositories(first:100,after:$c,isArchived:false,orderBy:{field:PUSHED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{name}}}}`;
 const Q_CODEX = `query($ids:[ID!]!){nodes(ids:$ids){... on PullRequest{url author{login} commits(last:1){nodes{commit{oid committedDate}}} comments(last:40){nodes{author{login} createdAt url body}}}}}`;
 const base = n => ({ node: n.id, repo: n.repository.name, num: n.number, title: n.title, url: n.url, who: n.author?.login || "ghost", created: n.createdAt, updated: n.updatedAt });
@@ -510,7 +540,7 @@ const asPR = n => ({
   review: n.reviewDecision, conflict: n.mergeable === "CONFLICTING",
   ci: n.commits.nodes[0]?.commit.statusCheckRollup?.state || null,
 });
-const asIssue = n => ({ ...base(n), to: n.assignees.nodes.map(a => a.login), labels: n.labels.nodes.map(l => l.name) });
+const asIssue = n => ({ ...base(n), to: n.assignees.nodes.map(a => a.login), labels: n.labels.nodes.map(l => l.name), ms: n.milestone?.title });
 
 async function gh(query, variables) {
   const r = await host.gh("graphql", JSON.stringify({ query, variables }));
@@ -641,6 +671,90 @@ async function loadIssues() {
   issues = { at: new Date().toISOString(), repos, sort, views };
   save(localStorage, "issue-live", issues);
 }
+/* ---- 마일스톤과 프로젝트 ---- */
+const Q_MILES = `query($o:String!,$c:String){organization(login:$o){repositories(first:50,after:$c,isArchived:false,orderBy:{field:PUSHED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{name milestones(first:100,states:OPEN){nodes{number title url dueOn createdAt updatedAt open:issues(states:OPEN){totalCount} closed:issues(states:CLOSED){totalCount} pulls:pullRequests(states:OPEN){totalCount}}}}}}}`;
+const Q_MINE = `query($q:String!,$c:String){viewer{login} search(query:$q,type:ISSUE,first:100,after:$c){issueCount pageInfo{hasNextPage endCursor} nodes{... on Issue{number url milestone{url}}}}}`;
+const Q_PROJECTS = `query($o:String!){organization(login:$o){projectsV2(first:50,query:"is:open",orderBy:{field:UPDATED_AT,direction:DESC}){nodes{id number title url items{totalCount}}}}}`;
+const Q_BOARD = `query($id:ID!,$c:String){node(id:$id){... on ProjectV2{field(name:"Status"){... on ProjectV2SingleSelectField{options{name}}} items(first:100,after:$c){pageInfo{hasNextPage endCursor} nodes{isArchived fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}} content{__typename ... on Issue{number title url issueState:state createdAt updatedAt repository{name} assignees(first:5){nodes{login}} labels(first:10){nodes{name}} milestone{title}} ... on PullRequest{number title url pullState:state isDraft createdAt updatedAt repository{name} assignees(first:5){nodes{login}} author{login}} ... on DraftIssue{title createdAt updatedAt assignees(first:5){nodes{login}}}}}}}}}`;
+async function loadMiles() {
+  const rows = []; let c = null, page;
+  const mine = search(Q_MINE, "is:issue is:open archived:false org:" + ORG + " assignee:" + ME, n => n.milestone?.url, 1000);
+  do {
+    page = (await gh(Q_MILES, { o: ORG, c })).organization?.repositories;
+    if (!page) throw new Error("마일스톤을 읽지 못했습니다.");
+    for (const r of page.nodes) for (const m of r.milestones.nodes) rows.push({
+      repo: r.name, num: m.number, title: m.title, url: m.url, who: "", due: m.dueOn, created: m.createdAt, updated: m.updatedAt,
+      open: m.open.totalCount, closed: m.closed.totalCount, pulls: m.pulls.totalCount,
+    });
+    c = page.pageInfo.endCursor;
+  } while (page.pageInfo.hasNextPage);
+  const own = (await mine).rows;
+  for (const m of rows) m.mine = own.filter(u => u === m.url).length;
+  miles = { at: new Date().toISOString(), rows };
+  save(localStorage, "mile-live", miles);
+}
+/* 프로젝트는 gh 토큰에 read:project 권한이 따로 있어야 읽힌다. 못 읽어도 다른 탭은 그대로 쓴다 */
+async function loadBoard() {
+  const at = new Date().toISOString();
+  try {
+    const all = (await gh(Q_PROJECTS, { o: ORG })).organization?.projectsV2;
+    if (!all) throw new Error("scope");
+    const list = all.nodes.filter(Boolean);
+    const p = list.find(x => x.number === st.proj) || list[0], rows = [], cols = [];
+    if (p) {
+      st.proj = p.number;
+      let c = null, page, field;
+      do {
+        const node = (await gh(Q_BOARD, { id: p.id, c })).node;
+        page = node.items; field ||= node.field?.options?.map(o => o.name) || [];
+        for (const i of page.nodes) {
+          const n = i?.content; if (!n || i.isArchived) continue;
+          const to = n.assignees?.nodes.map(a => a.login) || [];
+          rows.push({
+            status: i.fieldValueByName?.name || "상태 없음", type: n.__typename, state: n.issueState || n.pullState, draft: !!n.isDraft, repo: n.repository?.name || "프로젝트 메모",
+            num: n.number || "", title: n.title, url: n.url || p.url, who: to[0] || "담당 없음", to, labels: n.labels?.nodes.map(l => l.name) || [], ms: n.milestone?.title,
+            created: n.createdAt, updated: n.updatedAt,
+          });
+        }
+        c = page.pageInfo.endCursor;
+      } while (page.pageInfo.hasNextPage && rows.length < 2000);
+      cols.push(...field, ...new Set(rows.map(r => r.status).filter(s => !field.includes(s))));
+    }
+    board = { at, list: list.map(x => ({ number: x.number, title: x.title, n: x.items.totalCount })), cols, rows, cut: !!p && rows.length >= 2000 };
+    save(localStorage, "board-live", board);
+  } catch (e) {
+    const scope = /scope/i.test(e.message);
+    board = { at, list: board?.list || [], cols: [], rows: [], error: scope ? "프로젝트를 읽으려면 gh에 권한을 더해야 합니다. 터미널에서 gh auth refresh -s read:project 를 실행한 뒤 지금 갱신을 눌러 주세요." : "프로젝트를 읽지 못했습니다. " + e.message };
+  }
+}
+const day = iso => { const t = new Date(iso); return t.getMonth() + 1 + "/" + t.getDate(); };
+const left = m => m.due ? Math.ceil((Date.parse(m.due) - Date.now()) / DAY) : Infinity;
+/* 저장소별로 묶어서, 남은 이슈가 많은 저장소부터 */
+function mileRows(rows) {
+  const sum = rows.reduce((a, m) => (a[m.repo] = (a[m.repo] || 0) + m.open, a), {}), out = [];
+  rows.sort((a, b) => sum[b.repo] - sum[a.repo] || a.repo.localeCompare(b.repo) || a.title.localeCompare(b.title, "ko", { numeric: true }));
+  let repo;
+  for (const m of rows) {
+    if (m.repo !== repo) {
+      repo = m.repo;
+      const h = el("li", "group");
+      h.append(el("b", "", repo), el("span", "", "마일스톤 " + rows.filter(x => x.repo === repo).length + "개, 남은 이슈 " + sum[repo] + "건"));
+      out.push(h);
+    }
+    const li = el("li"), a = el("a"), line = el("div", "mile"), bar = el("div", "prog"), fill = el("i"), t = el("div", "m"), all = m.open + m.closed, d = left(m);
+    if (/^https:\/\/github\.com\//.test(m.url)) { a.href = m.url; a.target = "_blank"; a.rel = "noopener"; }
+    fill.style.width = (all ? m.closed / all * 100 : 0) + "%"; if (all && !m.open) fill.className = "full"; bar.append(fill);
+    line.append(el("div", "t", m.title), bar, el("span", "num", m.closed + "/" + all));
+    if (all && !m.open) t.append(pill("green", "모두 끝남, 닫아도 됨"));
+    if (!all) t.append(pill("gray", "이슈 없음"));
+    if (m.mine) t.append(pill("blue", "내 담당 " + m.mine));
+    if (m.open) t.append(el("span", "", "남은 이슈 " + m.open + "건"));
+    if (m.pulls) t.append(el("span", "", "열린 PR " + m.pulls + "건"));
+    if (m.due) t.append(d < 0 && m.open ? pill("red", "기한 지남 " + day(m.due)) : d <= 14 && m.open ? pill("amber", "기한 " + day(m.due) + ", " + d + "일 남음") : el("span", "", "기한 " + new Date(m.due).getFullYear() + "/" + day(m.due)));
+    a.append(line, t); li.append(a); out.push(li);
+  }
+  return out;
+}
 async function loadNames() {
   const all = []; let c = null, r;
   do {
@@ -658,7 +772,7 @@ async function load() {
   if (busy) { again = true; return; }
   busy = true; when();
   try {
-    await Promise.all([loadPRs(), st.kind === "issue" && loadIssues(), st.kind === "action" && loadRuns()]);
+    await Promise.all([loadPRs(), st.kind === "issue" && loadIssues(), st.kind === "action" && loadRuns(), st.kind === "mile" && loadMiles(), st.kind === "proj" && loadBoard()]);
     live = true; $("err").hidden = true;
   } catch (e) {
     live = false; $("errText").textContent = e.message; $("err").hidden = false;
@@ -700,8 +814,8 @@ $("setupForm").onsubmit = e => {
   const c = { org: $("org").value.trim(), title: $("name").value.trim() }, changed = c.org !== ORG;
   save(localStorage, "config", c); apply(c); setup(false);
   if (changed) {
-    prs = issues = runs = null; names = []; codex = {}; st.watch = []; st.repos = []; live = false;
-    for (const k of ["pr-live", "issue-live", "run-live", "pr-repos", "codex-live"]) localStorage.removeItem(k);
+    prs = issues = runs = miles = board = null; names = []; codex = {}; st.watch = []; st.repos = []; live = false;
+    for (const k of ["pr-live", "issue-live", "run-live", "pr-repos", "codex-live", "mile-live", "board-live"]) localStorage.removeItem(k);
   }
   draw(); load();
 };
