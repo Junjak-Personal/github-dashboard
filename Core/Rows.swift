@@ -100,21 +100,33 @@ struct ItemRow: View {
 struct RunRow: View {
     let run: Run
 
+    private var dotTone: Tone {
+        if run.going {
+            return run.state == "waiting" ? .amber : .gray
+        }
+        switch run.end ?? "" {
+        case "success": return .green
+        case "action_required": return .amber
+        case "timed_out": return .red
+        default: return run.bad ? .red : .gray
+        }
+    }
+
     private var state: Tag {
         if run.going {
             switch run.state {
-            case "in_progress": return Tag(text: "실행 중", tone: .blue)
+            case "in_progress": return Tag(text: "실행 중", tone: .gray)
             case "waiting": return Tag(text: "승인 대기", tone: .amber)
-            default: return Tag(text: "대기 중", tone: .amber)
+            default: return Tag(text: "대기 중", tone: .gray)
             }
         }
         switch run.end ?? "" {
-        case "success": return Tag(text: "성공", tone: .green)
+        case "success": return Tag(text: "성공")
         case "cancelled": return Tag(text: "취소됨", tone: .gray)
         case "skipped": return Tag(text: "건너뜀", tone: .gray)
         case "action_required": return Tag(text: "확인 필요", tone: .amber)
         case "timed_out": return Tag(text: "시간 초과", tone: .red)
-        default: return run.bad ? Tag(text: "실패", tone: .red) : Tag(text: "끝남")
+        default: return run.bad ? Tag(text: "실패", tone: .red) : Tag(text: "끝남", tone: .gray)
         }
     }
 
@@ -135,23 +147,32 @@ struct RunRow: View {
     private func line(_ job: Job) -> [Tag] {
         if job.state == "in_progress" {
             let steps = job.of > 0 ? "\(job.done)/\(job.of) " : ""
-            return [Tag(text: "실행 중", tone: .blue), Tag(text: job.name, strong: true), Tag(text: steps + (job.step ?? ""))]
+            return [Tag(text: "실행 중", tone: .gray), Tag(text: job.name, strong: true), Tag(text: steps + (job.step ?? ""))]
         }
-        if job.state != "completed" { return [Tag(text: "대기"), Tag(text: job.name)] }
+        if job.state != "completed" { return [Tag(text: "대기", tone: .gray), Tag(text: job.name)] }
         switch job.end ?? "" {
-        case "success": return [Tag(text: "완료", tone: .green), Tag(text: job.name)]
+        case "success": return [Tag(text: "완료"), Tag(text: job.name)]
         case "failure", "timed_out": return [Tag(text: "실패", tone: .red), Tag(text: job.name)]
-        case "skipped": return [Tag(text: "건너뜀"), Tag(text: job.name)]
-        default: return [Tag(text: "끝남"), Tag(text: job.name)]
+        case "skipped": return [Tag(text: "건너뜀", tone: .gray), Tag(text: job.name)]
+        default: return [Tag(text: "끝남", tone: .gray), Tag(text: job.name)]
         }
     }
 
     var body: some View {
         RowButton(url: run.url) {
-            Text(run.title ?? run.flow ?? "").fontWeight(.medium).lineLimit(2)
+            HStack(spacing: 7) {
+                Dot(tone: dotTone)
+                Text(run.title ?? run.flow ?? "").fontWeight(.medium).lineLimit(2)
+            }
             TagLine(tags: tags)
             ForEach(Array((run.jobs ?? []).enumerated()), id: \.offset) { _, job in
-                TagLine(tags: line(job)).padding(.leading, 10)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if job.state == "completed" && job.end == "success" {
+                        Dot(tone: .green)
+                    }
+                    TagLine(tags: line(job))
+                }
+                .padding(.leading, 10)
             }
         }
     }

@@ -95,7 +95,7 @@ struct PopoverView: View {
                             .foregroundStyle(.secondary)
                     }
                     if model.status.running > 0 {
-                        Badge(tag: Tag(text: "Actions 실행 \(model.status.running)", tone: .blue))
+                        Badge(tag: Tag(text: "Actions 실행 \(model.status.running)", tone: .gray))
                             .font(.caption2)
                     }
                     if model.status.failed > 0 {

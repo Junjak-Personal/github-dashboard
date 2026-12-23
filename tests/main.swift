@@ -67,9 +67,22 @@ check(states[pulls[0].url]?.step == .todo, "같은 커밋이면 처리 필요")
 check(states[pulls[0].url]?.replied == true, "작성자 답글")
 check(states[pulls[1].url]?.step == .waiting, "새 커밋이면 재리뷰 대기")
 check(states[pulls[0].url]?.tags.map(\.text) == ["Codex 높음 1", "댓글 달림"], "댓글 표식")
-check(states[pulls[1].url]?.tags.last?.tone == .purple, "수정 올림 표식")
-check(CodexState(review: review).tags.map(\.text) == ["Codex 높음 1 · 중간 2", "댓글 없음"], "댓글 없음 표식")
-check(pulls[0].states(nil).map(\.text) == ["검사 실패", "충돌"], "PR 상태 표식")
+check(states[pulls[0].url]?.tags.map(\.tone) == [.red, .gray], "댓글 달림은 무채색 톤")
+check(states[pulls[1].url]?.tags.last == Tag(text: "수정 올림, 재리뷰 대기", tone: .gray), "수정 올림 표식은 무채색")
+check(states[pulls[1].url]?.tags(compact: true).last == Tag(text: "재리뷰 대기", tone: .gray), "위젯·팝오버용 간결 재리뷰 대기 표식")
+check(CodexState(review: review).tags == [Tag(text: "Codex 높음 1 · 중간 2", tone: .amber), Tag(text: "댓글 없음", tone: .gray)], "댓글 없음 표식은 무채색")
+check(CodexState(review: good).tone == .green, "지적 없음 초록 점 유지")
+check(CodexState(review: good).tags.isEmpty, "지적 없음 초록 배지 숨김")
+check(pulls[0].states(nil) == [Tag(text: "검사 실패", tone: .red), Tag(text: "충돌", tone: .red)], "PR 실패·충돌 시그널 표식")
+
+let cleanPR = Item(node: "N1", repo: "web", num: 3, title: "정리", url: "https://github.com/acme/web/pull/3", who: "park", created: Date(), updated: Date(), ci: "SUCCESS")
+check(cleanPR.states(CodexState(review: good)).isEmpty, "정상 통과·지적 없음 PR은 배지 없이 점으로만 표현")
+
+let pendingPR = Item(node: "N2", repo: "web", num: 4, title: "진행", url: "https://github.com/acme/web/pull/4", who: "kim", created: Date(), updated: Date(), review: "APPROVED", ci: "PENDING")
+check(pendingPR.states(nil) == [Tag(text: "검사 중", tone: .gray), Tag(text: "승인됨", tone: .gray)], "검사 중·승인됨은 무채색 배지")
+
+let changesPR = Item(node: "N3", repo: "web", num: 5, title: "수정", url: "https://github.com/acme/web/pull/5", who: "kim", created: Date(), updated: Date(), review: "CHANGES_REQUESTED")
+check(changesPR.states(nil) == [Tag(text: "수정 요청", tone: .red)], "수정 요청은 레드 시그널")
 
 let runs = await GitHub.runs("app") ?? []
 check(runs.count == 2 && runs[0].going && runs[0].last, "진행 중 실행")
@@ -77,12 +90,13 @@ check(runs[1].bad && !runs[1].last, "예전 실패는 최근 실행이 아님")
 let jobs = await GitHub.jobs(runs[0]) ?? []
 check(jobs.first?.step == "빌드" && jobs.first?.done == 1 && jobs.first?.of == 3, "작업의 지금 단계")
 
-// 위젯 스냅샷·딥링크 검증
+// 위젯 스냅샷·딥링크 검증 (구버전 blue/purple 톤 호환 포함)
 let rawSnapshot = """
-{"at":"2026-12-24T01:00:00.000Z","org":"acme","title":"GH Status","review":1,"mine":2,"ready":1,"codex":1,"running":0,"failed":0,"groups":[{"id":"review","name":"리뷰 요청","count":1,"lines":[{"repo":"web","num":12,"title":"테스트 PR","url":"https://github.com/acme/web/pull/12","who":"kim","level":"amber","tags":[{"text":"검사 통과","tone":"green"}]}]}]}
+{"at":"2026-12-24T01:00:00.000Z","org":"acme","title":"GH Status","review":1,"mine":2,"ready":1,"codex":1,"running":0,"failed":0,"groups":[{"id":"review","name":"리뷰 요청","count":1,"lines":[{"repo":"web","num":12,"title":"테스트 PR","url":"https://github.com/acme/web/pull/12","who":"kim","level":"amber","tags":[{"text":"Codex 중간 1","tone":"amber"},{"text":"댓글 달림","tone":"blue"},{"text":"재리뷰 대기","tone":"purple"}]}]}]}
 """
 let decoded = try WidgetStatus.decoder.decode(WidgetStatus.self, from: Data(rawSnapshot.utf8))
 check(decoded.org == "acme" && decoded.groups.first?.lines.first?.tags.first?.strong == false, "위젯 JSON 디코딩")
+check(decoded.groups.first?.lines.first?.tags.map(\.tone) == [.amber, .gray, .gray], "이전 blue/purple 톤은 무채색으로 호환 디코딩")
 var sameButLater = decoded
 sameButLater.at = decoded.at.addingTimeInterval(120)
 check(decoded.sameContent(as: sameButLater), "갱신 시각만 다르면 같은 내용")
