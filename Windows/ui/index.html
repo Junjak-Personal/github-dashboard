@@ -13,7 +13,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI Variable Text","Segoe UI","Malgun Gothic",sans-serif;overflow-x:clip}
 button,select,input{font:inherit;color:inherit}
 button{cursor:pointer}
-:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+:focus-visible{outline:2px solid light-dark(#1858b8,#7db4ff);outline-offset:2px}
 .wrap{max-width:1240px;margin:auto;padding:20px 16px 32px}
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 h1{font-size:26px;line-height:1.15;margin:0;font-weight:700;flex:1 1 130px}
@@ -76,7 +76,7 @@ h2{font-size:16px;margin:10px 0 6px}
  .wrap{padding:12px 12px 20px}h1{font-size:19px}header{margin-bottom:8px}.when{order:5;flex:1 1 55%;font-size:13px}#refresh{order:6}
  .tabs{gap:6px}.tabs button{padding:8px;font-size:13px}.tabs b{font-size:24px}
  .panel{padding:2px 12px 8px}
- .app .side,.app #who{display:none}
+ .app .side,.app .dd.who{display:none}
 }
 /* 화면 높이에 맞추고 목록만 안에서 스크롤한다 */
 #list,.bars{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
@@ -102,6 +102,9 @@ h2{font-size:16px;margin:10px 0 6px}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--c);display:block}.dot.none{background:none;border:1.5px solid var(--mute);opacity:.6}
 .job{grid-template-columns:auto minmax(0,1fr)}.job .p{justify-self:start}.verdict{font-size:13px;margin-top:3px;overflow-wrap:anywhere}
 .bars button,#list a{border-radius:8px}
+.dd{position:relative}.dd .btn{display:flex;align-items:center;gap:8px;overflow:hidden}.dd .btn::after{content:"";flex:none;width:7px;height:7px;margin:-4px 2px 0 auto;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.dd ul{position:absolute;z-index:9;top:44px;left:0;min-width:100%;max-height:320px;overflow-y:auto;padding:4px;background:var(--card);border:1px solid var(--bar);border-radius:10px;box-shadow:0 8px 24px #0005}.dd.sort ul{left:auto;right:0}
+.dd li{padding:7px 10px;border-radius:7px;font-size:14px;white-space:nowrap;cursor:pointer}.dd li:hover,.dd li:focus{background:color-mix(in srgb,var(--ink) 12%,transparent);outline:0}.dd li[aria-selected=true]{font-weight:700}
 </style>
 </head>
 <body>
@@ -409,6 +412,7 @@ function draw() {
   $("clear").textContent = "필터 " + st.repos.length + "개 해제";
   $("q").value = st.q; $("sort").value = st.sort; $("draft").checked = st.draft;
   when(); keep();
+  for (const f of synced) f();
   $("part").hidden = true;
   if (!cur()) { for (const id of ["tabs", "byRepo", "byWho", "list"]) $(id).replaceChildren();
     $("list").append(el("li", "empty", busy ? "읽는 중입니다" : "아직 읽은 목록이 없습니다. 지금 갱신을 눌러 주세요."));
@@ -426,6 +430,7 @@ function draw() {
   if (st.who && !whos.some(r => r[0] === st.who)) whos.push([st.who, 0]);
   $("who").replaceChildren(new Option("모든 작성자", ""), ...whos.map(([n, c]) => new Option(n + " (" + c + ")", n)));
   $("who").value = st.who;
+  for (const f of synced) f();
   if (total(tab).more) {
     $("part").hidden = false;
     $("part").textContent = "이슈가 많아 " + (issues.sort === "old" ? "오래된" : "최근 갱신된") + " " + issues.views[tab].rows.length + "건만 읽었습니다. 검색과 막대는 이 범위 기준이고, " + "저장소를 고르면 그 저장소만 다시 읽습니다.";
@@ -441,6 +446,37 @@ function draw() {
   const now = JSON.stringify([st.kind, tab, st.watch, st.repos, st.who, st.q, st.sort, st.draft]);
   if (now !== shown) { shown = now; $("list").scrollTop = 0; }
 }
+/* 기본 select는 Mac 앱 창에서 목록이 열리지 않을 수 있어 목록을 직접 그린다. 값은 숨긴 select가 그대로 갖는다 */
+const synced = ["who", "sort"].map(id => {
+  const s = $(id), box = el("div", "dd " + id), b = el("button", "btn"), list = el("ul"), label = s.getAttribute("aria-label");
+  s.hidden = true; s.after(box); box.append(b, list);
+  b.type = "button"; b.setAttribute("aria-haspopup", "listbox"); list.setAttribute("role", "listbox"); list.setAttribute("aria-label", label);
+  const text = () => s.selectedOptions[0]?.textContent || label;
+  const show = yes => {
+    list.hidden = !yes; b.setAttribute("aria-expanded", yes);
+    if (!yes) return;
+    list.replaceChildren(...[...s.options].map(o => {
+      const li = el("li", "", o.textContent);
+      li.setAttribute("role", "option"); li.setAttribute("aria-selected", o.selected); li.tabIndex = -1;
+      li.onclick = () => { s.value = o.value; show(false); b.focus(); s.dispatchEvent(new Event("change")); };
+      return li;
+    }));
+    (list.querySelector("[aria-selected=true]") || list.firstChild)?.focus();
+  };
+  show(false);
+  b.onclick = () => show(list.hidden);
+  box.onkeydown = e => {
+    if (e.key === "Escape" && !list.hidden) { show(false); b.focus(); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && !(e.target !== b && (e.key === "Enter" || e.key === " "))) return;
+    e.preventDefault();
+    if (list.hidden) show(true);
+    else if (e.key.startsWith("Arrow")) (e.key === "ArrowDown" ? e.target.nextSibling : e.target.previousSibling)?.focus?.();
+    else e.target.click();
+  };
+  addEventListener("pointerdown", e => { if (!list.hidden && !box.contains(e.target)) show(false); }, true);
+  box.addEventListener("focusout", e => { if (e.relatedTarget && !box.contains(e.relatedTarget)) show(false); });
+  return () => { b.textContent = text(); b.setAttribute("aria-label", label + ": " + text()); };
+});
 for (const k of KINDS) $("kind-" + k).onclick = () => {
   st.kind = k; st.who = ""; draw();
   if (live && k === "action" && (!runs || Date.now() - Date.parse(runs.at) > EVERY || !same(runs.watch, st.watch))) load();
