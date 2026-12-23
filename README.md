@@ -30,7 +30,7 @@ iOS 17 이상이 필요합니다. Mac의 Xcode에서 `GHStatus.xcodeproj`를 열
 
 윈도우 10 이상과 [GitHub CLI](https://cli.github.com)가 필요합니다. `winget install GitHub.cli` 다음 `gh auth login`을 실행해 둡니다.
 
-1. 이 저장소의 Actions에서 최근 build 실행을 열고 `GHStatus-windows`를 내려받아 원하는 폴더에 풉니다.
+1. 이 저장소의 Actions에서 최근 windows 실행을 열고 `GHStatus-windows`를 내려받아 원하는 폴더에 풉니다.
 2. `GHStatus.exe`를 실행하고 조직 이름을 넣습니다. 서명이 없는 앱이라 처음 한 번 SmartScreen 경고가 나올 수 있습니다.
 
 창을 닫으면 트레이로 숨고, 트레이 아이콘을 누르면 다시 열립니다. 직접 빌드하려면 `dotnet build Windows/GHStatus.csproj -c Release`를 실행합니다.

@@ -1,0 +1,25 @@
+name: core
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["App/Transport.swift", "Core/**", "tests/*.swift", ".github/workflows/core.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test
+        run: |
+          swift --version
+          swiftc Core/Codex.swift Core/Config.swift Core/GitHub.swift tests/*.swift -o "$RUNNER_TEMP/core-test"
+          "$RUNNER_TEMP/core-test"
+          swiftc -typecheck Core/Codex.swift Core/Config.swift Core/GitHub.swift App/Transport.swift

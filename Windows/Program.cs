@@ -161,12 +161,12 @@ namespace GHStatus
                     TopMost = (bool)m["on"];
                     break;
                 case "loaded" when capture != null:
-                    await Capture();
+                    await SavePicture();
                     break;
             }
         }
 
-        async Task Capture()
+        async Task SavePicture()
         {
             await Task.Delay(1500);
             using (var file = File.Create(capture![1]))

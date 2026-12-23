@@ -1,0 +1,43 @@
+name: apple
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["App/**", "Core/**", "Phone/**", "Shared/**", "Widget/**", "GHStatus.xcodeproj/**", ".github/workflows/apple.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project GHStatus.xcodeproj -target GHStatus -configuration Release \
+            SYMROOT="$PWD/build" OBJROOT="$PWD/build/obj" build 2>&1 | tee build.log | grep -E 'error:|warning:|BUILD' | sort -u
+      - name: Check bundle
+        run: |
+          APP="build/Release/GH Status.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -d --entitlements - "$APP/Contents/PlugIns/GHStatusWidget.appex"
+          lipo -archs "$APP/Contents/MacOS/GH Status"
+  phone:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build for simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project GHStatus.xcodeproj -target GHStatusPhone -configuration Release -sdk iphonesimulator \
+            CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build" OBJROOT="$PWD/build/obj" build 2>&1 | tee build.log | grep -E 'error:|warning:|BUILD' | sort -u

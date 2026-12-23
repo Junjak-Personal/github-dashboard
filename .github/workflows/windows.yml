@@ -1,0 +1,46 @@
+name: windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["Windows/**", "tests/FakeGh.cs", "tests/data/**", ".github/workflows/windows.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build
+        run: dotnet build Windows/GHStatus.csproj -c Release -o out -v minimal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GHStatus-windows
+          path: |
+            out
+            !out/*.pdb
+            !out/*.xml
+      - name: Open with sample data
+        run: |
+          mkdir fake, shots | Out-Null
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:fake\gh.exe tests\FakeGh.cs
+          $env:FAKE_GH_DATA = "$PWD\tests\data"
+          $env:PATH = "$PWD\fake;$env:PATH"
+          foreach ($kind in "pr", "codex", "action") {
+            $app = Start-Process out\GHStatus.exe -ArgumentList "--capture", "$PWD\shots\$kind.png", "acme", $kind -PassThru
+            if (-not $app.WaitForExit(60000)) { $app.Kill(); throw "$kind 화면이 60초 안에 뜨지 않았습니다" }
+            if ($app.ExitCode -ne 0) { throw "$kind 종료 코드 $($app.ExitCode)" }
+            if ((Get-Item "shots\$kind.png").Length -lt 5000) { throw "$kind 그림이 비었습니다" }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: shots
+          if-no-files-found: ignore
