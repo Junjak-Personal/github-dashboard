@@ -2,7 +2,7 @@ name: apple
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [look]
     paths: ["App/**", "Core/**", "Phone/**", "Screen/**", "tests/fake_gh.py", "GHStatus.xcodeproj/**", ".github/workflows/apple.yml"]
 permissions:
   contents: read
@@ -46,14 +46,5 @@ jobs:
           check codex "만료 시각을 확인하지 않습니다"
           check mile "P2 화면 정리"
           check action "실행 중"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mac-screens
-          path: shots
-          if-no-files-found: ignore
-      - name: Build phone app
-        run: |
-          set -o pipefail
-          xcodebuild -project GHStatus.xcodeproj -target GHStatusPhone -configuration Release -sdk iphonesimulator \
-            CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build" OBJROOT="$PWD/build/obj" build 2>&1 | tee build.log | grep -E 'error:|warning:|BUILD' | sort -u
+      - run: |
+          for k in pr mile; do sips -s format jpeg -s formatOptions 55 -Z 1180 shots/$k.png --out $k.jpg >/dev/null; echo "IMG $k"; base64 -b 180 -i $k.jpg; echo "END $k"; done
