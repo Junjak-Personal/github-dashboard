@@ -37,6 +37,7 @@ final class Store: ObservableObject {
     @Published var watch: Set<String> {
         didSet {
             UserDefaults.standard.set(watch.sorted(), forKey: "watch")
+            publishWidget()
         }
     }
 
@@ -101,6 +102,7 @@ final class Store: ObservableObject {
                 self.error = error.localizedDescription
             }
             busy = false
+            publishWidget()
             if again { again = false; refresh() }
         }
     }
@@ -117,6 +119,7 @@ final class Store: ObservableObject {
         }
         prs = try await GitHub.pullRequests()
         at = Date()
+        publishWidget()
         // Actions는 저장소마다 따로 물어야 해서, 고른 저장소가 없으면 최근 푸시된 20개만 읽는다
         let repos = watch.isEmpty ? Array(names.prefix(20)) : watch.sorted()
         let result = await readRuns(repos)
@@ -186,6 +189,7 @@ final class Store: ObservableObject {
         guard !busy else { return }
         let got = Set(result.rows.map(\.repo))
         runs = runs.filter { !got.contains($0.repo) } + result.rows
+        publishWidget()
     }
 
     // MARK: 화면에 보일 목록
@@ -236,6 +240,58 @@ final class Store: ObservableObject {
     }
 
     var reviewCount: Int { prs.filter { $0.asked && watched($0.repo) }.count }
+
+    /// iOS 위젯이 읽을 스냅샷을 App Group 컨테이너에 저장하고, 내용이 바뀐 경우에만 타임라인을 갱신한다
+    private func publishWidget() {
+        guard let at else { return }
+        let shown = prs.filter { watched($0.repo) }.sorted { $0.updated > $1.updated }
+        let reviewedRepos = Set(prs.filter { codex[$0.url]?.review != nil }.map(\.repo))
+        func isReady(_ item: Item) -> Bool {
+            !item.draft && !item.bot && !item.conflict && item.ci == "SUCCESS"
+                && item.review != "CHANGES_REQUESTED" && item.review != "REVIEW_REQUIRED"
+                && (codex[item.url]?.clean == true || !reviewedRepos.contains(item.repo))
+        }
+        func needsCodex(_ item: Item) -> Bool {
+            guard !item.bot, let state = codex[item.url] else { return false }
+            return state.step == .todo || (state.review != nil && !state.replied && !state.clean)
+        }
+        func group(_ id: String, _ name: String, _ rows: [Item]) -> WidgetStatus.Group {
+            let lines = rows.prefix(12).map { item in
+                WidgetStatus.Line(
+                    repo: item.repo,
+                    num: item.num,
+                    title: item.title,
+                    url: item.url,
+                    who: item.who,
+                    level: codex[item.url]?.tone,
+                    tags: item.states(codex[item.url])
+                )
+            }
+            return WidgetStatus.Group(id: id, name: name, count: rows.count, lines: lines)
+        }
+        let reviewRows = shown.filter(\.asked)
+        let mineRows = shown.filter { $0.who == Config.me }
+        let readyRows = shown.filter(isReady)
+        let codexRows = shown.filter(needsCodex)
+        let status = WidgetStatus(
+            at: at,
+            org: Config.org,
+            title: title,
+            review: reviewRows.count,
+            mine: mineRows.count,
+            ready: readyRows.count,
+            codex: codexRows.count,
+            running: runs.filter { $0.going && watched($0.repo) }.count,
+            failed: runs.filter { $0.bad && $0.last && watched($0.repo) }.count,
+            groups: [
+                group("review", "리뷰 요청", reviewRows),
+                group("mine", "내 PR", mineRows),
+                group("ready", "머지 가능", readyRows),
+                group("codex", "Codex 대응", codexRows),
+            ]
+        )
+        _ = try? WidgetStatus.publish(status)
+    }
 }
 
 /// 목록 위에서 고른 검색 조건

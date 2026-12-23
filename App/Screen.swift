@@ -26,6 +26,7 @@ final class Screen: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
 
     let view: WKWebView
     var onTray: (Tray) -> Void = { _ in }
+    var onWidget: (WidgetStatus) -> Void = { _ in }
     var onPin: (Bool) -> Void = { _ in }
     var onTitle: (String) -> Void = { _ in }
     private let capture: Capture?
@@ -113,6 +114,12 @@ final class Screen: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
                 guard let text = row["text"] as? String, let url = URL(string: row["url"] as? String ?? "") else { return nil }
                 return (text: text, url: url)
             }))
+        case "widget":
+            if let payload = m["status"],
+               let data = try? JSONSerialization.data(withJSONObject: payload),
+               let status = try? WidgetStatus.decoder.decode(WidgetStatus.self, from: data) {
+                onWidget(status)
+            }
         case "pin":
             onPin(m["on"] as? Bool ?? false)
         case "zoom":

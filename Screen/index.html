@@ -295,7 +295,7 @@ if (window.fromOld?.settings && !read(localStorage, "settings")) { save(localSto
 const host = (() => {
   const view = mac || window.chrome?.webview, wait = new Map(); let id = 0;
   const hear = m => {
-    if (m.op === "tick") tick(); else if (m.op === "refresh") load();
+    if (m.op === "tick") tick(); else if (m.op === "refresh") load(); else if (m.op === "prefs") prefs();
     else { wait.get(m.id)?.(m); wait.delete(m.id); }
   };
   if (mac) window.fromApp = hear; else view?.addEventListener("message", e => hear(e.data));
@@ -1492,6 +1492,44 @@ function tray() {
   if (!prs) return;
   const { what, list } = badge();
   host.post({ op: "tray", what, show: !!cfg.count, count: list.length, items: list.slice(0, 10).map(p => ({ text: (p.repo + " #" + p.num + "  " + p.title).slice(0, 70), url: p.url })) });
+  widgetSnapshot();
+}
+function widgetSnapshot() {
+  if (!mac || !prs) return;
+  const shown = prs.prs.filter(p => watched(p.repo)).sort((a, b) => b.updated.localeCompare(a.updated));
+  const tagsOf = p => {
+    const t = [], c = !p.bot ? codex[p.url] : null, r = c?.review;
+    if (r) {
+      t.push({ text: "Codex " + (counts(r) || (r.left ? "앞 지적 " + r.left + "건 남음" : r.level === "🟢" ? "지적 없음" : "확인 필요")), tone: LEVEL[r.level] });
+      if (c.replied) t.push({ text: "댓글 달림", tone: "blue" }); else if (silent(c)) t.push({ text: "댓글 없음", tone: "red" });
+      if (c.pushed && !running(p)) t.push({ text: "수정 올림, 재리뷰 대기", tone: "purple" });
+    }
+    if (p.ci === "FAILURE" || p.ci === "ERROR") t.push({ text: "검사 실패", tone: "red" });
+    else if (p.ci === "PENDING" || p.ci === "EXPECTED") t.push({ text: "검사 중", tone: "blue" });
+    else if (p.ci === "SUCCESS") t.push({ text: "검사 통과", tone: "green" });
+    if (p.review === "APPROVED") t.push({ text: "승인됨", tone: "green" });
+    if (p.review === "CHANGES_REQUESTED") t.push({ text: "수정 요청", tone: "red" });
+    if (p.conflict) t.push({ text: "충돌", tone: "red" });
+    if (p.draft) t.push({ text: "초안", tone: "gray" });
+    return t;
+  };
+  const group = (id, name, rows) => ({
+    id, name, count: rows.length,
+    lines: rows.slice(0, 20).map(p => ({ repo: p.repo, num: p.num, title: p.title, url: p.url, who: p.who, level: !p.bot && codex[p.url]?.review ? LEVEL[codex[p.url].review.level] : null, tags: tagsOf(p) })),
+  });
+  const rev = shown.filter(p => p.asked), mine = shown.filter(p => p.who === ME), rdy = shown.filter(ready);
+  const cdx = shown.filter(p => !p.bot && (codex[p.url]?.step === "todo" || silent(codex[p.url])));
+  const runRows = (runs?.rows || []).filter(r => watched(r.repo));
+  host.post({
+    op: "widget",
+    status: {
+      at: prs.at, org: ORG, title: cfg.name || "GH Status",
+      review: rev.length, mine: mine.length, ready: rdy.length, codex: cdx.length,
+      running: runRows.filter(r => r.state !== "completed").length,
+      failed: runRows.filter(r => r.last && r.bad).length,
+      groups: [group("review", "리뷰 요청", rev), group("mine", "내 PR", mine), group("ready", "머지 가능", rdy), group("codex", "Codex 대응", cdx)],
+    },
+  });
 }
 /* 창이 숨어 있으면 페이지 타이머가 느려져서, 1분마다 앱이 알려 준다 */
 function tick() {
@@ -1501,7 +1539,7 @@ function tick() {
   if (document.hidden && cfg.tell.length && Date.now() - Date.parse(prs.at) > 7e4) return recent().catch(console.warn);
   if (!live || !runs || st.kind !== "action") return;
   const going = [...new Set(runs.rows.filter(p => p.state !== "completed" && watched(p.repo)).map(p => p.repo))];
-  if (going.length) loadRuns(going).then(() => st.kind === "action" && draw(), console.error);
+  if (going.length) loadRuns(going).then(() => { if (st.kind === "action") draw(); tray(); }, console.error);
 }
 $("refresh").onclick = () => ORG ? load() : prefs();
 const pin = () => { $("pin").setAttribute("aria-pressed", st.pin); host.post({ op: "pin", on: st.pin }); };
