@@ -33,6 +33,11 @@
         "requestedReviewer": {
          "login": "lee"
         }
+       },
+       {
+        "requestedReviewer": {
+         "slug": "codex-review"
+        }
        }
       ]
      },
@@ -43,6 +48,16 @@
          "statusCheckRollup": {
           "state": "SUCCESS"
          }
+        }
+       }
+      ]
+     },
+     "timelineItems": {
+      "nodes": [
+       {
+        "createdAt": "2026-01-10T00:00:00Z",
+        "requestedReviewer": {
+         "login": "lee"
         }
        }
       ]
@@ -82,6 +97,16 @@
         }
        }
       ]
+     },
+     "timelineItems": {
+      "nodes": [
+       {
+        "createdAt": "2026-01-10T00:00:00Z",
+        "requestedReviewer": {
+         "login": "lee"
+        }
+       }
+      ]
      }
     },
     {
@@ -98,7 +123,7 @@
       "__typename": "User",
       "login": "park"
      },
-     "isDraft": true,
+     "isDraft": false,
      "reviewDecision": null,
      "mergeable": "MERGEABLE",
      "reviewRequests": {
@@ -112,7 +137,19 @@
       "nodes": [
        {
         "commit": {
-         "statusCheckRollup": null
+         "statusCheckRollup": {
+          "state": "SUCCESS"
+         }
+        }
+       }
+      ]
+     },
+     "timelineItems": {
+      "nodes": [
+       {
+        "createdAt": "2026-01-10T00:00:00Z",
+        "requestedReviewer": {
+         "login": "lee"
         }
        }
       ]
@@ -152,6 +189,16 @@
         }
        }
       ]
+     },
+     "timelineItems": {
+      "nodes": [
+       {
+        "createdAt": "2026-01-10T00:00:00Z",
+        "requestedReviewer": {
+         "login": "lee"
+        }
+       }
+      ]
      }
     },
     {
@@ -183,6 +230,16 @@
        {
         "commit": {
          "statusCheckRollup": null
+        }
+       }
+      ]
+     },
+     "timelineItems": {
+      "nodes": [
+       {
+        "createdAt": "2026-01-10T00:00:00Z",
+        "requestedReviewer": {
+         "login": "lee"
         }
        }
       ]

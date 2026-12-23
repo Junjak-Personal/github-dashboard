@@ -7,7 +7,7 @@ static class FakeGh
 {
     static int Main(string[] args)
     {
-        string path = args[1], name = path.Contains("/jobs") ? "jobs" : "runs";
+        string path = args[1], name = path.Contains("/jobs") ? "jobs" : path.Contains("workflows?") ? "flows" : "runs";
         if (path == "graphql")
         {
             string body = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8).ReadToEnd();

@@ -9,10 +9,11 @@ using System.Threading.Tasks;
 
 namespace GHStatus
 {
-    /// <summary>이 PC에 로그인된 gh를 실행한다. 정해 둔 조회 두 가지만 받는다.</summary>
+    /// <summary>이 PC에 로그인된 gh를 실행한다. 정해 둔 조회와 Codex 재리뷰 요청만 받는다.</summary>
     static class Gh
     {
-        static readonly Regex Runs = new Regex(@"\Arepos/[\w.-]+/[\w.-]+/actions/runs(/[0-9]+/jobs)?\?per_page=[0-9]+\z");
+        static readonly Regex Runs = new Regex(@"\Arepos/[\w.-]+/[\w.-]+/actions/(runs(/[0-9]+/jobs)?|workflows(/[0-9]+/runs)?)\?per_page=[0-9]+\z");
+        static readonly Regex Repo = new Regex(@"\A[\w.-]+/[\w.-]+\z");
         static readonly Regex Query = new Regex(@"\A\{""query"":""query[({]");
 
         static string? Find()
@@ -34,14 +35,31 @@ namespace GHStatus
             return null;
         }
 
+        /// <summary>Codex 리뷰 팀을 리뷰어에서 뺐다가 다시 지정한다. 다시 지정될 때 리뷰가 돈다.</summary>
+        public static async Task<Dictionary<string, object>> Review(string repo, int number, string team, bool assigned)
+        {
+            if (!Repo.IsMatch(repo) || number < 1 || (team != "codex-review" && team != "codex-diff-review")) return Reply(1, "", "허용하지 않은 요청입니다");
+            var rest = "repos/" + repo + "/pulls/" + number + "/requested_reviewers -f team_reviewers[]=" + team + " --jq .number";
+            var removed = await Start("api -X DELETE " + rest, null);
+            // 이미 지정돼 있는데 빼지 못했으면, 다시 지정해도 리뷰가 돌지 않는다
+            if (assigned && (int)removed["code"] != 0) return removed;
+            await Task.Delay(1500);
+            return await Start("api -X POST " + rest, null);
+        }
+
         public static async Task<Dictionary<string, object>> Run(string path, string? input)
         {
             var graphql = path == "graphql" && input != null && Query.IsMatch(input);
             if (!graphql && !Runs.IsMatch(path)) return Reply(1, "", "허용하지 않은 요청입니다");
+            return await Start(graphql ? "api graphql --input -" : "api \"" + path + "\"", graphql ? input : null);
+        }
+
+        static async Task<Dictionary<string, object>> Start(string arguments, string? input)
+        {
             var gh = Find();
             if (gh == null) return Reply(127, "", "gh를 찾지 못했습니다");
 
-            var info = new ProcessStartInfo(gh, graphql ? "api graphql --input -" : "api \"" + path + "\"")
+            var info = new ProcessStartInfo(gh, arguments)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -57,9 +75,9 @@ namespace GHStatus
                 using var task = Process.Start(info)!;
                 var output = task.StandardOutput.ReadToEndAsync();
                 var error = task.StandardError.ReadToEndAsync();
-                if (graphql)
+                if (input != null)
                 {
-                    var bytes = new UTF8Encoding(false).GetBytes(input!);
+                    var bytes = new UTF8Encoding(false).GetBytes(input);
                     await task.StandardInput.BaseStream.WriteAsync(bytes, 0, bytes.Length);
                 }
                 task.StandardInput.BaseStream.Close();

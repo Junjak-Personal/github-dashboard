@@ -153,6 +153,12 @@ namespace GHStatus
                     reply["id"] = m["id"];
                     Send(reply);
                     break;
+                case "review":
+                    var asked = await Gh.Review((string)m["repo"], (int)m["num"], (string)m["team"], (bool)m["must"]);
+                    asked["op"] = "gh";
+                    asked["id"] = m["id"];
+                    Send(asked);
+                    break;
                 case "tray":
                     var list = m["items"] as System.Collections.ArrayList;
                     Badge((int)m["count"], list?.ToArray() ?? new object[0]);
