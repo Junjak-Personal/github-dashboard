@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["App/**", "Core/**", "Phone/**", "Screen/**", "tests/fake_gh.py", "GHStatus.xcodeproj/**", ".github/workflows/apple.yml"]
+    paths: ["App/**", "Core/**", "Phone/**", "Screen/**", "tests/fake_gh.py", "dmg.sh", "GHStatus.xcodeproj/**", ".github/workflows/apple.yml"]
 permissions:
   contents: read
 concurrency:
@@ -20,13 +20,15 @@ jobs:
           persist-credentials: false
       - name: Build
         run: |
-          set -o pipefail
           xcodebuild -version
-          xcodebuild -project GHStatus.xcodeproj -target GHStatus -configuration Release \
-            SYMROOT="$PWD/build" OBJROOT="$PWD/build/obj" build 2>&1 | tee build.log | grep -E 'error:|warning:|BUILD' | sort -u
+          ./dmg.sh
       - name: Check bundle
         run: |
-          APP="build/Release/GH Status.app"
+          hdiutil attach dist/GH-Status.dmg -mountpoint "$RUNNER_TEMP/dmg" -nobrowse
+          ls -la "$RUNNER_TEMP/dmg" dist
+          ditto "$RUNNER_TEMP/dmg/GH Status.app" "/Applications/GH Status.app" # 받은 사람이 하듯 옮겨서 검사한다
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          APP="/Applications/GH Status.app"
           codesign --verify --deep --strict --verbose=2 "$APP"
           ls "$APP/Contents/Resources"
           lipo -archs "$APP/Contents/MacOS/GH Status"
@@ -35,7 +37,7 @@ jobs:
           mkdir -p shots
           export FAKE_GH="$PWD/tests/fake_gh.py" FAKE_GH_DATA="$PWD/tests/data"
           check() {
-            "build/Release/GH Status.app/Contents/MacOS/GH Status" --capture "$PWD/shots/$1.png" acme "$1" & app=$!
+            "/Applications/GH Status.app/Contents/MacOS/GH Status" --capture "$PWD/shots/$1.png" acme "$1" & app=$!
             for _ in $(seq 60); do kill -0 $app 2>/dev/null || break; sleep 1; done
             if kill -0 $app 2>/dev/null; then kill $app; echo "$1 화면이 60초 안에 뜨지 않았습니다"; exit 1; fi
             echo "--- $1"; cat "shots/$1.png.txt"
@@ -57,3 +59,23 @@ jobs:
           set -o pipefail
           xcodebuild -project GHStatus.xcodeproj -target GHStatusPhone -configuration Release -sdk iphonesimulator \
             CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build" OBJROOT="$PWD/build/obj" build 2>&1 | tee build.log | grep -E 'error:|warning:|BUILD' | sort -u
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dmg
+          path: dist/GH-Status.dmg
+  release:
+    needs: apps
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dmg
+      - name: Put on the release page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view v1.0 >/dev/null 2>&1 || gh release create v1.0 --title "GH Status" --notes "Mac은 GH-Status.dmg, 윈도우는 GH-Status-windows.zip을 받으세요. main이 바뀌면 파일도 새로 바뀝니다." || true
+          gh release upload v1.0 GH-Status.dmg --clobber

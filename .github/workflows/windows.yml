@@ -50,3 +50,21 @@ jobs:
           name: screens
           path: shots
           if-no-files-found: ignore
+  release:
+    needs: windows
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GHStatus-windows
+          path: GH-Status
+      - name: Put on the release page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          zip -qr GH-Status-windows.zip GH-Status
+          gh release view v1.0 >/dev/null 2>&1 || gh release create v1.0 --title "GH Status" --notes "Mac은 GH-Status.dmg, 윈도우는 GH-Status-windows.zip을 받으세요. main이 바뀌면 파일도 새로 바뀝니다." || true
+          gh release upload v1.0 GH-Status-windows.zip --clobber

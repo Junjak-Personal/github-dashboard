@@ -10,11 +10,14 @@ GitHub 조직의 열린 PR, 이슈, 마일스톤, 프로젝트, Actions, 배포,
 
 ## Mac에 설치
 
-macOS 14.5 이상, Xcode, `gh auth login`이 필요합니다.
+macOS 14.5 이상과 [GitHub CLI](https://cli.github.com)가 필요합니다. `brew install gh` 다음 `gh auth login`을 실행해 둡니다.
 
-```sh
-./install.sh
-```
+1. [GH-Status.dmg](https://github.com/Junjak-Personal/github-dashboard/releases/latest/download/GH-Status.dmg)를 내려받아 엽니다.
+2. GH Status를 Applications로 끌어 놓고 실행합니다.
+
+내려받은 파일은 Apple 공증을 받지 않아 처음에 막힐 수 있습니다. 시스템 설정의 개인정보 보호 및 보안에서 그래도 열기를 누르면 됩니다.
+
+직접 만들려면 Xcode가 있는 Mac에서 `./dmg.sh`를 실행합니다. `dist/GH-Status.dmg`가 나옵니다. 키체인에 Developer ID 인증서가 있으면 그걸로 서명하고, `NOTARY=프로필이름 ./dmg.sh`로 공증까지 받습니다.
 
 창이 열리면 설정에 조직 이름을 넣습니다. 메뉴 막대 아이콘을 누르면 창이 열리고 닫히며, 오른쪽 클릭하면 리뷰 요청 목록, 로그인할 때 자동 실행, 종료가 나옵니다.
 
@@ -22,7 +25,7 @@ macOS 14.5 이상, Xcode, `gh auth login`이 필요합니다.
 
 윈도우 10 이상과 [GitHub CLI](https://cli.github.com)가 필요합니다. `winget install GitHub.cli` 다음 `gh auth login`을 실행해 둡니다.
 
-1. 이 저장소의 Actions에서 최근 windows 실행을 열고 `GHStatus-windows`를 내려받아 원하는 폴더에 풉니다.
+1. [GH-Status-windows.zip](https://github.com/Junjak-Personal/github-dashboard/releases/latest/download/GH-Status-windows.zip)을 내려받아 원하는 폴더에 풉니다.
 2. `GHStatus.exe`를 실행하고 조직 이름을 넣습니다. 서명이 없는 앱이라 처음 한 번 SmartScreen 경고가 나올 수 있습니다.
 
 창을 닫으면 트레이로 숨고, 트레이 아이콘을 누르면 다시 열립니다. 직접 빌드하려면 `dotnet build Windows/GHStatus.csproj -c Release`를 실행합니다.
