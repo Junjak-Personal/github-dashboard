@@ -4,10 +4,17 @@ import SwiftUI
 struct PhoneApp: App {
     @StateObject private var store = Store()
     @Environment(\.scenePhase) private var phase
+    @Environment(\.openURL) private var openURL
 
     var body: some Scene {
         WindowGroup {
-            HomeView().environmentObject(store)
+            HomeView()
+                .environmentObject(store)
+                .onOpenURL { url in
+                    if case .open(let target) = WidgetStatus.parseDeepLink(url) {
+                        openURL(target)
+                    }
+                }
         }
         .onChange(of: phase) { _, now in
             if now == .active { store.refreshIfOld() }

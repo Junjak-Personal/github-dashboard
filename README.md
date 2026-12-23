@@ -15,7 +15,7 @@ macOS 14 이상과 [GitHub CLI](https://cli.github.com)가 필요합니다. `bre
 1. [GH-Status.dmg](https://github.com/Junjak-Personal/github-dashboard/releases/latest/download/GH-Status.dmg)를 내려받아 엽니다.
 2. GH Status를 Applications로 끌어 놓고 실행합니다.
 
-창이 열리면 설정에 조직 이름을 넣습니다. 메뉴 막대 아이콘을 누르면 창이 열리고 닫히며, 오른쪽 클릭하면 리뷰 요청 목록, 로그인할 때 자동 실행, 종료가 나옵니다.
+창이 열리면 설정에 조직 이름을 넣습니다. 메뉴 막대 아이콘을 **왼쪽 클릭**하면 PR 요약·4탭 전환·바로 열기가 가능한 미니 팝오버가 열리고, **오른쪽 클릭**하면 기존 빠른 메뉴(상위 PR 목록·창 열기·지금 갱신·로그인 시 자동 실행·종료)가 나옵니다. macOS 알림 센터·바탕화면 위젯(Small~ExtraLarge)도 추가할 수 있습니다.
 
 ### Mac 빌드 · 서명 · 공증 · 릴리스
 
@@ -85,16 +85,18 @@ dotnet build Windows/GHStatus.csproj -c Release -o out
 
 iOS 17 이상이 필요합니다. Mac의 Xcode에서 `GHStatus.xcodeproj`를 열고 다음 순서로 합니다.
 
-1. GHStatusPhone 타깃의 Signing & Capabilities에서 자기 Team을 고릅니다. 번들 ID가 겹친다고 나오면 바꿉니다.
+1. `GHStatusPhone`과 `GHStatusPhoneWidget` 타깃의 Signing & Capabilities에서 자기 Team을 고릅니다. 번들 ID나 App Group(`group.dev.junjak.ghstatus`)이 겹친다고 나오면 두 타깃과 각 `Info.plist`의 `AppGroupId`를 같은 값으로 맞춥니다.
 2. 아이폰을 연결하고 실행합니다.
 3. 앱 설정에 조직 이름과 읽기 전용 GitHub 토큰을 넣습니다. 토큰은 아이폰 키체인에만 저장됩니다.
+4. 아이폰 홈 화면에서 GH Status 위젯(Small·Medium·Large)을 추가하면 앱과 같은 PR 요약을 볼 수 있습니다.
 
 ## 구조
 
 - `Screen/index.html`: Mac과 윈도우가 함께 쓰는 화면
-- `App`: Mac 앱. 창과 메뉴 막대, gh 실행을 맡습니다.
+- `App`: Mac 앱. 큰 창, 메뉴 막대 팝오버·빠른 메뉴, gh 실행, 위젯 스냅샷 동기화를 맡습니다.
+- `Widget`, `PhoneWidget`: Mac(Small~ExtraLarge)·iPhone(Small~Large) 공용 WidgetKit 위젯과 확장 설정
 - `Windows`: 윈도우 앱. 창과 트레이, gh 실행을 맡습니다.
-- `Phone`, `Core`: 아이폰 앱과 그 조회 코드
+- `Phone`, `Core`: 아이폰 앱과 공용 모델(`WidgetStatus`, `Tag`, `Badge`, `Links`)·조회 코드
 - `dmg.sh`: Mac 앱 빌드·서명·공증·릴리스 업로드 스크립트
 - `.github/workflows/`: CI 검증(`apple.yml`, `core.yml`) 및 Windows 자동 빌드·릴리스(`windows.yml`)
 - `tools/make_project.py`: Swift 파일을 더하거나 뺐을 때 Xcode 프로젝트를 다시 만듭니다.

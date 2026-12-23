@@ -76,3 +76,26 @@ check(runs.count == 2 && runs[0].going && runs[0].last, "진행 중 실행")
 check(runs[1].bad && !runs[1].last, "예전 실패는 최근 실행이 아님")
 let jobs = await GitHub.jobs(runs[0]) ?? []
 check(jobs.first?.step == "빌드" && jobs.first?.done == 1 && jobs.first?.of == 3, "작업의 지금 단계")
+
+// 위젯 스냅샷·딥링크 검증
+let rawSnapshot = """
+{"at":"2026-12-24T01:00:00.000Z","org":"acme","title":"GH Status","review":1,"mine":2,"ready":1,"codex":1,"running":0,"failed":0,"groups":[{"id":"review","name":"리뷰 요청","count":1,"lines":[{"repo":"web","num":12,"title":"테스트 PR","url":"https://github.com/acme/web/pull/12","who":"kim","level":"amber","tags":[{"text":"검사 통과","tone":"green"}]}]}]}
+"""
+let decoded = try WidgetStatus.decoder.decode(WidgetStatus.self, from: Data(rawSnapshot.utf8))
+check(decoded.org == "acme" && decoded.groups.first?.lines.first?.tags.first?.strong == false, "위젯 JSON 디코딩")
+var sameButLater = decoded
+sameButLater.at = decoded.at.addingTimeInterval(120)
+check(decoded.sameContent(as: sameButLater), "갱신 시각만 다르면 같은 내용")
+var changed = decoded
+changed.review = 2
+check(!decoded.sameContent(as: changed), "숫자가 바뀌면 다른 내용")
+let tempFile = FileManager.default.temporaryDirectory.appendingPathComponent("ghstatus-test-\(UUID().uuidString).json")
+defer { try? FileManager.default.removeItem(at: tempFile) }
+check(try WidgetStatus.publish(decoded, to: tempFile, reload: false) == true, "첫 스냅샷 저장은 변경됨")
+check(try WidgetStatus.publish(sameButLater, to: tempFile, reload: false) == false, "같은 내용 재저장은 위젯 갱신 생략")
+check(try WidgetStatus.publish(changed, to: tempFile, reload: false) == true, "변경된 스냅샷은 위젯 갱신")
+check(WidgetStatus.read(from: tempFile)?.review == 2, "atomic 저장 후 읽기")
+check(WidgetStatus.parseDeepLink(URL(string: "ghstatus://show")!) == .show, "앱 열기 딥링크")
+check(WidgetStatus.parseDeepLink(URL(string: "ghstatus://open?url=https://github.com/acme/web/pull/12")!) == .open(URL(string: "https://github.com/acme/web/pull/12")!), "허용된 GitHub 딥링크")
+check(WidgetStatus.parseDeepLink(URL(string: "ghstatus://open?url=https://evil.example/phish")!) == nil, "허용되지 않은 도메인 차단")
+check(WidgetStatus.openLink("javascript:alert(1)") == WidgetStatus.showAppURL, "잘못된 URL은 앱 열기로 폴백")
