@@ -113,6 +113,7 @@ h2{font-size:16px;margin:10px 0 6px}
 #list li.has-act{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center}
 .act{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute)}.act button{border:1px solid var(--bar);border-radius:7px;background:none;font-size:13px;min-height:30px;padding:0 10px;white-space:nowrap}.act button:hover{background:color-mix(in srgb,var(--ink) 10%,transparent)}.act .sure{background:var(--on);color:var(--onink);font-weight:600}.act button:disabled{opacity:.55;cursor:default}
 @media(max-width:700px){#list li.has-act{grid-template-columns:minmax(0,1fr)}.act{padding-bottom:10px}}
+.going::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;animation:beat 1.1s ease-in-out infinite alternate}@keyframes beat{to{opacity:.2}}@media(prefers-reduced-motion:reduce){.going::before{animation:none}}
 </style>
 </head>
 <body>
@@ -207,7 +208,7 @@ const TABS = {
   // 실패: 같은 저장소·워크플로·브랜치의 가장 최근 실행이 실패로 끝난 것만(다시 성공한 것은 뺀다)
   action: [["run", "진행 중", p => p.state !== "completed"], ["fail", "실패", p => p.last && p.bad], ["mine", "내가 실행", p => p.who === ME], ["team", "전체", () => true]],
   deploy: [["all", "전체", () => true], ["run", "배포 중", p => p.state !== "completed"], ["fail", "마지막 배포 실패", p => p.bad], ["today", "24시간 안에 배포", p => days(p.start || p.created) < 1]],
-  codex: [["todo", "처리 필요"], ["wait", "재리뷰 대기"], ["clean", "지적 없음"], ["none", "리뷰 전"]],
+  codex: [["now", "도는 중"], ["todo", "처리 필요"], ["wait", "재리뷰 대기"], ["clean", "지적 없음"], ["none", "리뷰 전"]],
 };
 const tabsOf = () => st.kind === "proj" ? board.cols.map(c => [c, c]) : TABS[st.kind];
 const KINDS = Object.keys(TABS), RUN_REPOS = 20;
@@ -243,7 +244,7 @@ function rowsOf(id, every) {
     : st.kind === "deploy" ? deploys.rows.filter(TABS.deploy.find(t => t[0] === id)[2])
     : st.kind === "mile" ? miles.rows.filter(TABS.mile.find(t => t[0] === id)[2])
     : st.kind === "proj" ? board.rows.filter(p => p.status === id)
-    : st.kind === "codex" ? prs.prs.filter(p => !p.bot && codex[p.url]?.step === id)
+    : st.kind === "codex" ? prs.prs.filter(p => !p.bot && (id === "now" ? running(p) : codex[p.url]?.step === id))
     : st.kind === "action" ? runs.rows.filter(TABS.action.find(t => t[0] === id)[2])
     : issues.views[id].rows).filter(p => watched(p.repo));
   return every || !st.repos.length ? rows : rows.filter(p => st.repos.includes(p.repo));
@@ -380,13 +381,13 @@ function row(p) {
     return li;
   }
   const c = pull && !p.bot ? codex[p.url] : null, r = c?.review, q = pull && pending(p);
+  if (q) top.append(phasePill(q));
   if (r) {
     mark(true, LEVEL[r.level], "Codex " + (counts(r) || (r.left ? "앞 지적 " + r.left + "건 남음" : r.level === "🟢" ? "지적 없음" : "확인 필요")));
     mark(c.replied, "blue", "댓글 달림");
     mark(c.pushed, "purple", "수정 올림, 재리뷰 대기");
     mark(!c.replied && c.step === "todo", "red", "대응 전");
   }
-  mark(q, "blue", q && "Codex " + TEAMS[q.team] + " 리뷰 요청함, " + ago(q.at));
   if (st.kind === "pr" && st.tabs.pr === "wait") for (const w of p.waits.filter(w => days(w.at) >= 2)) mark(true, days(w.at) >= 5 ? "red" : "amber", w.who + " " + days(w.at) + "일째 대기");
   mark(p.ci === "FAILURE" || p.ci === "ERROR", "red", "검사 실패");
   mark(p.ci === "PENDING" || p.ci === "EXPECTED", "blue", "검사 중");
@@ -557,7 +558,7 @@ document.documentElement.classList.add("desk", "app");
 $("rq").oninput = picker;
 /* ---- gh로 읽기 ---- */
 const BASE = "id number title url createdAt updatedAt repository{name} author{__typename login}";
-const Q_PR = `query($q:String!,$c:String){viewer{login} search(query:$q,type:ISSUE,first:50,after:$c){issueCount pageInfo{hasNextPage endCursor} nodes{... on PullRequest{${BASE} isDraft reviewDecision mergeable reviewRequests(first:30){nodes{requestedReviewer{... on User{login} ... on Team{slug}}}} timelineItems(last:30,itemTypes:[REVIEW_REQUESTED_EVENT]){nodes{... on ReviewRequestedEvent{createdAt requestedReviewer{... on User{login} ... on Team{slug}}}}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}`;
+const Q_PR = `query($q:String!,$c:String){viewer{login} search(query:$q,type:ISSUE,first:50,after:$c){issueCount pageInfo{hasNextPage endCursor} nodes{... on PullRequest{${BASE} state headRefName isDraft reviewDecision mergeable reviewRequests(first:30){nodes{requestedReviewer{... on User{login} ... on Team{slug}}}} timelineItems(last:30,itemTypes:[REVIEW_REQUESTED_EVENT]){nodes{... on ReviewRequestedEvent{createdAt requestedReviewer{... on User{login} ... on Team{slug}}}}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}`;
 const Q_ISSUE = `query($q:String!,$c:String){viewer{login} search(query:$q,type:ISSUE,first:100,after:$c){issueCount pageInfo{hasNextPage endCursor} nodes{... on Issue{${BASE} assignees(first:10){nodes{login}} labels(first:10){nodes{name}} milestone{title}}}}}`;
 const Q_REPOS = `query($o:String!,$c:String){organization(login:$o){repositories(first:100,after:$c,isArchived:false,orderBy:{field:PUSHED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{name}}}}`;
 const Q_CODEX = `query($ids:[ID!]!){nodes(ids:$ids){... on PullRequest{url author{login} commits(last:1){nodes{commit{oid committedDate}}} comments(last:40){nodes{author{login} createdAt url body}}}}}`;
@@ -568,6 +569,8 @@ const waits = n => n.reviewRequests.nodes.map(r => r.requestedReviewer).filter(r
 }));
 const asPR = n => ({
   ...base(n), bot: n.author?.__typename === "Bot", draft: n.isDraft,
+  state: n.state, branch: n.headRefName,
+  codexAsk: n.timelineItems?.nodes.filter(e => TEAMS[e?.requestedReviewer?.slug]).map(e => ({ at: e.createdAt, team: e.requestedReviewer.slug })).at(-1),
   teams: n.reviewRequests.nodes.map(r => r.requestedReviewer?.slug).filter(Boolean), waits: waits(n),
   asked: n.reviewRequests.nodes.some(r => r.requestedReviewer?.login === ME),
   review: n.reviewDecision, conflict: n.mergeable === "CONFLICTING",
@@ -598,7 +601,7 @@ async function search(query, q, shape, cap) {
 async function loadPRs() {
   ME = (await gh("query{viewer{login}}", {})).viewer.login;
   const r = await search(Q_PR, "is:pr is:open archived:false org:" + ORG, asPR, 1000);
-  prs = { at: new Date().toISOString(), prs: r.rows };
+  prs = { at: new Date().toISOString(), full: Date.now(), prs: r.rows };
   save(localStorage, "pr-live", prs);
   draw(); tray();
   if (!r.rows.length && !(await loadNames())) throw new Error(ME + " 계정으로는 " + ORG + " 조직의 저장소가 보이지 않습니다. 조직 이름을 확인하거나 터미널에서 gh auth switch로 계정을 바꿔 주세요.");
@@ -639,15 +642,18 @@ function codexState(n) {
   }
   return { step: "none" };
 }
+async function readCodex(todo) {
+  for (let i = 0; i < todo.length; i += 10) {
+    const part = todo.slice(i, i + 10), d = await gh(Q_CODEX, { ids: part.map(p => p.node) });
+    for (const n of d.nodes) if (n?.url) codex[n.url] = { ...codexState(n), read: part.find(p => p.url === n.url)?.updated };
+  }
+}
 /* 댓글이 길어서 열 개씩, 마지막으로 읽은 뒤 바뀐 PR만 읽는다 */
 async function loadCodex() {
   const open = new Set(prs.prs.map(p => p.url));
   codex = Object.fromEntries(Object.entries(codex).filter(([u]) => open.has(u)));
   const todo = prs.prs.filter(p => !p.bot && codex[p.url]?.read !== p.updated);
-  for (let i = 0; i < todo.length; i += 10) {
-    const part = todo.slice(i, i + 10), d = await gh(Q_CODEX, { ids: part.map(p => p.node) });
-    for (const n of d.nodes) if (n?.url) codex[n.url] = { ...codexState(n), read: part.find(p => p.url === n.url)?.updated };
-  }
+  await readCodex(todo);
   save(localStorage, "codex-live", codex);
 }
 /* Actions는 저장소마다 따로 물어야 한다: 고른 저장소가 없으면 최근 푸시된 저장소만 읽는다 */
@@ -734,17 +740,67 @@ async function recheck(p, team) {
   else {
     $("err").hidden = true;
     asked[p.url] = { at: new Date().toISOString(), team }; p.teams = [...new Set([...(p.teams || []), team])];
-    save(localStorage, "asked", asked);
+    save(localStorage, "asked", asked); setTimeout(follow, 6000);
   }
   draw();
 }
-const pending = p => { const a = asked[p.url]; return a && Date.now() - Date.parse(a.at) < 2 * 36e5 && !(codex[p.url]?.at > a.at) ? a : null; };
+/* ---- 도는 중인 Codex 리뷰를 따라간다: 이 앱에서 눌렀든 GitHub나 봇이 지정했든 똑같이 보인다 ---- */
+const phase = {}; // PR 주소별 { at: 요청 시각, state, start }
+function pending(p) {
+  const mine = asked[p.url], seen = p.codexAsk, a = [mine, seen].filter(Boolean).sort((x, y) => y.at.localeCompare(x.at))[0];
+  if (!a || Date.now() - Date.parse(a.at) > 30 * 6e4 || codex[p.url]?.at > a.at) return null;
+  const f = phase[p.url]?.at === a.at ? phase[p.url] : null;
+  return { ...a, state: f?.state || "asked", start: f?.start };
+}
+const running = p => { const q = pending(p); return !!q && !["failed", "same"].includes(q.state); };
+function phasePill(q) {
+  const name = "Codex " + TEAMS[q.team] + " 리뷰 ";
+  if (q.state === "failed") return pill("red", name + "실패");
+  if (q.state === "same") return pill("gray", "새 리뷰 없이 끝남");
+  const s = Math.max(0, Math.floor((Date.now() - Date.parse(q.start || q.at)) / 1000));
+  return pill("blue going", name + (q.state === "in_progress" ? "도는 중 " + (s < 60 ? "" : Math.floor(s / 60) + "분째") : "시작 대기 중").trim());
+}
+let following = false;
+async function follow() {
+  const list = live && prs && !following ? prs.prs.filter(p => !p.bot && running(p)) : [];
+  if (!list.length) return;
+  following = true;
+  try {
+    for (const repo of new Set(list.map(p => p.repo))) {
+      const got = await getRuns("repos/" + ORG + "/" + repo + "/actions/workflows/codex-review.yml/runs?per_page=20");
+      for (const p of list.filter(x => x.repo === repo)) {
+        const q = pending(p); if (!q) continue;
+        // 팀을 지정하면 실행이 여러 개 생기고, 해당 없는 것은 바로 skipped로 끝난다
+        const r = got?.find(x => x.branch === p.branch && x.end !== "skipped" && Date.parse(x.created) >= Date.parse(q.at) - 15e3);
+        let state = !r ? "asked" : r.state !== "completed" ? (r.state === "in_progress" ? "in_progress" : "asked") : r.end === "success" ? "done" : "failed";
+        if (state === "done") { await readCodex([p]); if (pending(p)) state = Date.now() - Date.parse(r.updated) > 6e4 ? "same" : "in_progress"; }
+        phase[p.url] = { at: q.at, state, start: r?.start };
+      }
+    }
+    save(localStorage, "codex-live", codex);
+  } catch (e) { console.warn(e); } // 다음 차례에 다시 본다
+  following = false;
+  draw();
+}
+/* 1분마다: 그사이 바뀐 PR만 다시 읽어 합친다. 전체는 5분마다 새로 읽는다 */
+async function recent() {
+  if (!live || busy || following || document.hidden || !prs) return;
+  const from = new Date(Date.parse(prs.at) - 12e4).toISOString().slice(0, 19) + "Z", at = new Date().toISOString();
+  const r = await search(Q_PR, "is:pr archived:false org:" + ORG + " updated:>=" + from, asPR, 300);
+  if (busy) return;
+  const got = new Set(r.rows.map(p => p.url));
+  prs = { ...prs, at, prs: [...prs.prs.filter(p => !got.has(p.url)), ...r.rows.filter(p => p.state === "OPEN")] };
+  save(localStorage, "pr-live", prs);
+  await loadCodex();
+  draw(); tray();
+}
+setInterval(() => follow(), 15e3); setInterval(() => recent().catch(console.warn), 6e4);
 function actions(p) {
   const box = el("div", "act");
   box.append(el("span", "", codex[p.url]?.review ? "Codex 재리뷰" : "Codex 리뷰"));
   for (const [team, name] of Object.entries(TEAMS)) {
     const key = p.url + " " + team, b = el("button", arm === key ? "sure" : "", sending === key ? "요청하는 중" : arm === key ? name + " 요청할까요?" : name);
-    b.type = "button"; b.disabled = !!sending; b.dataset.key = key;
+    b.type = "button"; b.disabled = !!sending || running(p); b.dataset.key = key;
     b.setAttribute("aria-label", "Codex " + name + " 리뷰 요청, " + p.repo + " #" + p.num);
     b.onclick = () => { recheck(p, team); document.querySelector('[data-key="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true }); };
     box.append(b);
@@ -899,7 +955,7 @@ function tray() {
 function tick() {
   when();
   if (busy || !ORG) return;
-  if (!prs || Date.now() - Date.parse(prs.at) > EVERY - 5e3) return load();
+  if (!prs || Date.now() - (prs.full || 0) > EVERY - 5e3) return load();
   if (!live || !runs || st.kind !== "action") return;
   const going = [...new Set(runs.rows.filter(p => p.state !== "completed" && watched(p.repo)).map(p => p.repo))];
   if (going.length) loadRuns(going).then(() => st.kind === "action" && draw(), console.error);

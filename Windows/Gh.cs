@@ -12,7 +12,7 @@ namespace GHStatus
     /// <summary>이 PC에 로그인된 gh를 실행한다. 정해 둔 조회와 Codex 재리뷰 요청만 받는다.</summary>
     static class Gh
     {
-        static readonly Regex Runs = new Regex(@"\Arepos/[\w.-]+/[\w.-]+/actions/(runs(/[0-9]+/jobs)?|workflows(/[0-9]+/runs)?)\?per_page=[0-9]+\z");
+        static readonly Regex Runs = new Regex(@"\Arepos/[\w.-]+/[\w.-]+/actions/(runs(/[0-9]+/jobs)?|workflows(/([0-9]+|codex-review\.yml)/runs)?)\?per_page=[0-9]+\z");
         static readonly Regex Repo = new Regex(@"\A[\w.-]+/[\w.-]+\z");
         static readonly Regex Query = new Regex(@"\A\{""query"":""query[({]");
 
