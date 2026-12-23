@@ -1,0 +1,14 @@
+[
+  {
+    "login": "acme",
+    "description": "Acme Engineering"
+  },
+  {
+    "login": "beta-labs",
+    "description": "Beta Labs"
+  },
+  {
+    "login": "platform-ops",
+    "description": ""
+  }
+]

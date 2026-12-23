@@ -154,6 +154,12 @@ namespace GHStatus
                     reply["id"] = m["id"];
                     Send(reply);
                     break;
+                case "orgs":
+                    var orgs = await Gh.Orgs();
+                    orgs["op"] = "gh";
+                    orgs["id"] = m["id"];
+                    Send(orgs);
+                    break;
                 case "review":
                     var asked = await Gh.Review((string)m["repo"], (int)m["num"], (string)m["team"], (bool)m["must"]);
                     asked["op"] = "gh";

@@ -93,6 +93,8 @@ final class Screen: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         switch op {
         case "gh":
             answer(m) { await Gh.run(m["path"] as? String ?? "", input: m["input"] as? String) }
+        case "orgs":
+            answer(m) { await Gh.orgs() }
         case "review":
             answer(m) {
                 await Gh.review(m["repo"] as? String ?? "", m["num"] as? Int ?? 0, team: m["team"] as? String ?? "", assigned: m["must"] as? Bool ?? true)
