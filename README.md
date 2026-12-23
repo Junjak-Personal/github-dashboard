@@ -10,30 +10,68 @@ GitHub 조직의 열린 PR, 이슈, 마일스톤, 프로젝트, Actions, 배포,
 
 ## Mac에 설치
 
-macOS 14.5 이상과 [GitHub CLI](https://cli.github.com)가 필요합니다. `brew install gh` 다음 `gh auth login`을 실행해 둡니다.
+macOS 14 이상과 [GitHub CLI](https://cli.github.com)가 필요합니다. `brew install gh` 다음 `gh auth login`을 실행해 둡니다.
 
 1. [GH-Status.dmg](https://github.com/Junjak-Personal/github-dashboard/releases/latest/download/GH-Status.dmg)를 내려받아 엽니다.
 2. GH Status를 Applications로 끌어 놓고 실행합니다.
 
 창이 열리면 설정에 조직 이름을 넣습니다. 메뉴 막대 아이콘을 누르면 창이 열리고 닫히며, 오른쪽 클릭하면 리뷰 요청 목록, 로그인할 때 자동 실행, 종료가 나옵니다.
 
-### DMG 만들기
+### Mac 빌드 · 서명 · 공증 · 릴리스
 
-Xcode가 있는 Mac에서 `./dmg.sh`를 실행하면 `dist/GH-Status.dmg`가 나옵니다. 서명하고 공증받아 릴리스에 올리려면 Developer ID Application 인증서가 키체인에 있어야 하고, 처음 한 번 공증 계정을 저장해 둡니다.
+Xcode가 설치된 Mac에서 `./dmg.sh`를 실행하면 Universal(Apple Silicon + Intel) 바이너리로 빌드해 `dist/GH-Status.dmg`를 만듭니다.
+
+1. **인증서 확인**: 키체인에 `Developer ID Application` 인증서가 있으면 자동으로 찾아 Hardened Runtime과 타임스탬프를 붙여 서명합니다. 없으면 임시(ad-hoc) 서명으로 DMG만 만듭니다.
+
+```sh
+security find-identity -v -p codesigning
+```
+
+인증서가 여러 개라면 출력된 40자 해시를 `SIGN=<40자 해시>`로 지정할 수 있습니다.
+
+2. **Apple 공증 프로필 등록 (최초 1회)**: Apple ID, Team ID, [account.apple.com](https://account.apple.com)에서 발급한 앱 암호(App-Specific Password)를 키체인에 저장합니다.
 
 ```sh
 xcrun notarytool store-credentials gh-status
+# 이미 등록됐는지 확인
+xcrun notarytool history --keychain-profile gh-status
+```
+
+3. **빌드 · 공증 · 릴리스 업로드**:
+
+```sh
+# 로컬 빌드 및 서명만 (공증·업로드 없음)
+./dmg.sh
+
+# 빌드 · 서명 · Apple 공증 · 스테이플 · Gatekeeper(spctl) 검증까지
+NOTARY=gh-status ./dmg.sh
+
+# 공증된 DMG를 GitHub Release(v1.0)의 GH-Status.dmg로 덮어쓰기 업로드
 NOTARY=gh-status ./dmg.sh upload
 ```
+
+- `upload`는 `NOTARY`가 지정돼 공증을 통과한 DMG만 올리며, 현재 `gh` 계정에 저장소 push 권한이 있어야 합니다(`gh auth status` / `gh auth switch`로 확인).
+- `.github/workflows/apple.yml`은 `main` 푸시 시 빌드·번들·샘플 데이터 화면 검증만 수행하며, 공증받지 않은 DMG로 릴리스를 덮어쓰지 않도록 자동 업로드는 하지 않습니다. Mac 릴리스(`GH-Status.dmg`) 갱신은 위 명령으로 직접 올립니다.
 
 ## 윈도우에 설치
 
 윈도우 10 이상과 [GitHub CLI](https://cli.github.com)가 필요합니다. `winget install GitHub.cli` 다음 `gh auth login`을 실행해 둡니다.
 
 1. [GH-Status-windows.zip](https://github.com/Junjak-Personal/github-dashboard/releases/latest/download/GH-Status-windows.zip)을 내려받아 원하는 폴더에 풉니다.
-2. `GHStatus.exe`를 실행하고 조직 이름을 넣습니다. 서명이 없는 앱이라 처음 한 번 SmartScreen 경고가 나올 수 있습니다.
+2. `GHStatus.exe`를 실행하고 조직 이름을 넣습니다. 현재 Authenticode 코드 서명이 적용되지 않아 처음 한 번 SmartScreen 경고가 나올 수 있습니다.
 
-창을 닫으면 트레이로 숨고, 트레이 아이콘을 누르면 다시 열립니다. 직접 빌드하려면 `dotnet build Windows/GHStatus.csproj -c Release`를 실행합니다.
+창을 닫으면 트레이로 숨고, 트레이 아이콘을 누르면 다시 열립니다.
+
+### 윈도우 빌드 · 서명 · 릴리스
+
+- **빌드 도구체인**: `Windows/GHStatus.csproj`는 `.NET Framework 4.8`(`net48`, WinForms + WebView2) 타깃이며 `Microsoft.NETFramework.ReferenceAssemblies`를 포함합니다. .NET SDK가 있으면 Windows는 물론 macOS/Linux에서도 컴파일할 수 있지만, 실행과 WebView2 화면 검증은 Windows에서 이뤄집니다.
+
+```sh
+dotnet build Windows/GHStatus.csproj -c Release -o out
+```
+
+- **자동 빌드 · 릴리스 (`.github/workflows/windows.yml`)**: `Windows/**`, `Screen/**` 등이 `main`에 푸시되거나 수동 실행(`workflow_dispatch`)되면 `windows-latest` 러너에서 빌드와 샘플 데이터 화면 6종 검증을 수행한 뒤, 통과하면 `GH-Status-windows.zip`을 만들어 `v1.0` 릴리스에 자동 덮어쓰기(`--clobber`) 업로드합니다.
+- **코드 서명 현황**: `Windows/GHStatus.csproj`와 `.github/workflows/windows.yml`에는 현재 Windows 코드 서명(Authenticode)이 구현되어 있지 않아 미서명 바이너리로 배포됩니다.
 
 ## 아이폰에 설치
 
@@ -49,4 +87,6 @@ iOS 17 이상이 필요합니다. Mac의 Xcode에서 `GHStatus.xcodeproj`를 열
 - `App`: Mac 앱. 창과 메뉴 막대, gh 실행을 맡습니다.
 - `Windows`: 윈도우 앱. 창과 트레이, gh 실행을 맡습니다.
 - `Phone`, `Core`: 아이폰 앱과 그 조회 코드
+- `dmg.sh`: Mac 앱 빌드·서명·공증·릴리스 업로드 스크립트
+- `.github/workflows/`: CI 검증(`apple.yml`, `core.yml`) 및 Windows 자동 빌드·릴리스(`windows.yml`)
 - `tools/make_project.py`: Swift 파일을 더하거나 뺐을 때 Xcode 프로젝트를 다시 만듭니다.
