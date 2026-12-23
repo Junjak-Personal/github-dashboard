@@ -161,7 +161,10 @@ namespace GHStatus
                     break;
                 case "tray":
                     var list = m["items"] as System.Collections.ArrayList;
-                    Badge((int)m["count"], list?.ToArray() ?? new object[0]);
+                    Badge((int)m["count"], list?.ToArray() ?? new object[0], m["what"] as string ?? "리뷰 요청", (bool)m["show"]);
+                    break;
+                case "notify":
+                    if (tray.Visible && m["text"] is string news && news.Length > 0) tray.ShowBalloonTip(5000, "GH Status", news, ToolTipIcon.None);
                     break;
                 case "pin":
                     TopMost = (bool)m["on"];
@@ -207,12 +210,13 @@ namespace GHStatus
 
         // 트레이
 
-        void Badge(int count, object[] items)
+        void Badge(int count, object[] items, string what = "리뷰 요청", bool show = true)
         {
-            tray.Text = count == 0 ? "GH Status: 리뷰 요청 없음" : "GH Status: 리뷰 요청 " + count + "건";
+            var line = count == 0 ? what + " 없음" : what + " " + count + "건";
+            tray.Text = "GH Status: " + line;
             foreach (var old in requests) { menu.Items.Remove(old); old.Dispose(); }
             requests.Clear();
-            requests.Add(new ToolStripMenuItem(count == 0 ? "리뷰 요청 없음" : "리뷰 요청 " + count + "건") { Enabled = false });
+            requests.Add(new ToolStripMenuItem(line) { Enabled = false });
             foreach (var item in items)
             {
                 if (!(item is Dictionary<string, object> pr)) continue;
@@ -227,9 +231,9 @@ namespace GHStatus
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                using var ground = new SolidBrush(count == 0 ? Color.FromArgb(77, 88, 97) : Color.FromArgb(201, 28, 18));
+                using var ground = new SolidBrush(count == 0 || !show ? Color.FromArgb(77, 88, 97) : Color.FromArgb(201, 28, 18));
                 g.FillEllipse(ground, 0, 0, size - 1, size - 1);
-                var text = count > 99 ? "99" : count.ToString();
+                var text = !show ? "•" : count > 99 ? "99" : count.ToString();
                 using var font = new Font("Segoe UI", size * (text.Length > 1 ? 0.52f : 0.66f), FontStyle.Bold, GraphicsUnit.Pixel);
                 using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
                 g.DrawString(text, font, Brushes.White, new RectangleF(0, 0, size, size), center);

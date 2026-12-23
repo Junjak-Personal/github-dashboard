@@ -95,7 +95,6 @@ h2{font-size:16px;margin:10px 0 6px}
  .app main.panel{display:flex;flex-direction:column;min-height:0}.app main.panel>*{flex:none}
  .app #list{flex:1 1 0;min-height:0;max-height:none}
 }
-#setup label{display:grid;gap:4px;margin-bottom:10px;font-weight:600}#setup input{height:40px;border:1px solid var(--line);border-radius:8px;background:transparent;padding:0 12px;font-weight:400;font-size:16px}
 .m{align-items:center}.p{--c:var(--mute);color:var(--c);background:color-mix(in srgb,var(--c) 17%,transparent);border-radius:99px;padding:0 8px;font-weight:600;font-size:12px;line-height:20px;white-space:nowrap}
 .green{--c:light-dark(#11703a,#5fd38a)}.red{--c:light-dark(#b3190f,#ff8a80)}.amber{--c:light-dark(#7d5200,#f2c14e)}.blue{--c:light-dark(#1858b8,#7db4ff)}.purple{--c:light-dark(#6b35b5,#c9a2ff)}.gray{--c:light-dark(#4d5861,#b4bec7)}
 .t.has{display:grid;grid-template-columns:10px minmax(0,1fr);gap:8px;align-items:baseline}.t.has span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -115,15 +114,24 @@ h2{font-size:16px;margin:10px 0 6px}
 @media(max-width:700px){#list li.has-act{grid-template-columns:minmax(0,1fr)}.act{padding-bottom:10px}}
 .going::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;animation:beat 1.1s ease-in-out infinite alternate}@keyframes beat{to{opacity:.2}}@media(prefers-reduced-motion:reduce){.going::before{animation:none}}
 .breathe{animation:breathe 1.6s ease-in-out infinite alternate}@keyframes breathe{from{opacity:1;transform:scale(1.1)}to{opacity:.3;transform:scale(.75)}}@media(prefers-reduced-motion:reduce){.breathe{animation:none}}
-#guide{width:min(760px,calc(100vw - 32px));max-height:calc(100vh - 48px);padding:0;border:1px solid var(--bar);border-radius:14px;background:var(--card);color:var(--ink);overflow:hidden}#guide[open]{display:flex;flex-direction:column}#guide::backdrop{background:#0008}
-.ghead{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--line)}.ghead h2{margin:0;font-size:19px}#guideBody{overflow-y:auto;padding:4px 20px 24px;overscroll-behavior:contain}
-#guide h3{font-size:15px;margin:22px 0 8px}#guide p{margin:0}#guide dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:9px 16px;margin:0;font-size:14px;align-items:baseline}#guide .tags{grid-template-columns:230px minmax(0,1fr)}#guide .dots{grid-template-columns:14px minmax(0,1fr)}#guide dt{font-weight:600}#guide dd{margin:0}
+.sheet{width:min(760px,calc(100vw - 32px));max-height:calc(100vh - 48px);padding:0;border:1px solid var(--bar);border-radius:14px;background:var(--card);color:var(--ink);overflow:hidden}.sheet[open]{display:flex;flex-direction:column}.sheet::backdrop{background:#0008}
+.ghead{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--line)}.ghead h2{margin:0;font-size:19px}.sbody{overflow-y:auto;padding:4px 20px 24px;overscroll-behavior:contain}
+.sheet h3{font-size:15px;margin:22px 0 8px}#guide p{margin:0}#guide dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:9px 16px;margin:0;font-size:14px;align-items:baseline}#guide .tags{grid-template-columns:230px minmax(0,1fr)}#guide .dots{grid-template-columns:14px minmax(0,1fr)}#guide dt{font-weight:600}#guide dd{margin:0}
 @media(max-width:600px){#guide dl,#guide .tags{grid-template-columns:minmax(0,1fr);gap:3px}#guide dd{margin-bottom:9px}#guide .dots{grid-template-columns:14px minmax(0,1fr);gap:9px 12px}#guide .dots dd{margin:0}}
 .ord{display:flex;align-items:center;gap:6px;min-height:36px;padding:0 6px 0 10px;border-radius:8px;font-size:13px;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;position:relative}.ord span{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ord.fixed{font-weight:600;background:color-mix(in srgb,var(--ink) 7%,transparent)}.ord.last{margin-bottom:10px}.ord.last::after{content:"";position:absolute;left:0;right:0;bottom:-8px;border-bottom:1px dashed var(--bar)}
 .bars .ord span:nth-child(2){text-align:left;font-weight:inherit}
 .ord button{display:block;width:26px;min-height:26px;padding:0;text-align:center;border-radius:6px;font-size:14px}.ord button:disabled{opacity:.25}.ord button:hover:enabled{background:color-mix(in srgb,var(--ink) 14%,transparent)}
 .grip{flex:none;width:8px;height:14px;background:radial-gradient(circle,var(--mute) 1.2px,transparent 1.5px) 0 0/4px 5px!important;border-radius:0!important}.held{opacity:.45}.ord.before{box-shadow:0 -2px 0 light-dark(#1858b8,#7db4ff)}.ord.after{box-shadow:0 2px 0 light-dark(#1858b8,#7db4ff)}
 .star{color:light-dark(#7d5200,#f2c14e);margin-right:5px}
+.wrap,.sbody,.ghead{zoom:var(--z,1)}
+@media(min-width:821px){.wrap{height:calc(100vh / var(--z,1));height:calc(100dvh / var(--z,1))}}
+@media(max-width:520px){.app .wrap{height:calc(100vh / var(--z,1))}}
+.dense #list a{padding:6px 0}.dense .t,.dense .t.has span{-webkit-line-clamp:1}.dense .bars button{padding:4px 10px 5px;row-gap:2px}.dense .verdict{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.pref{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:6px 20px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}h3+.pref{border-top:0}.pref b,.pref label{font-weight:600;font-size:14px}.pref .hint{margin:2px 0 0!important}
+.pref input{height:40px;width:100%;border:1px solid var(--bar);border-radius:8px;background:transparent;padding:0 12px;font-size:16px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{border:1px solid var(--bar);border-radius:8px;background:none;min-height:34px;padding:0 12px;font-size:14px}.seg button:hover{background:color-mix(in srgb,var(--ink) 10%,transparent)}.seg [aria-pressed=true]{background:var(--on);color:var(--onink);border-color:var(--on);font-weight:600}
+#prefNote{margin:12px 20px 0;color:var(--red);font-weight:600;font-size:14px}.ghead .btn{margin-left:8px;border:1px solid var(--bar)}.ghead h2{flex:1}
+@media(max-width:600px){.pref{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -135,17 +143,9 @@ h2{font-size:16px;margin:10px 0 6px}
   <button class="btn" id="refresh">지금 갱신</button>
   <button class="btn" id="help" aria-haspopup="dialog">가이드</button>
   <button class="btn" id="pin" aria-pressed="false">항상 위</button>
-  <button class="btn" id="config" aria-expanded="false" aria-controls="setup">설정</button>
+  <button class="btn" id="config" aria-haspopup="dialog">설정</button>
  </div>
 </header>
-<section class="note" id="setup" hidden>
- <form id="setupForm">
-  <label>GitHub 조직<input id="org" autocomplete="off" spellcheck="false" placeholder="예: my-company" pattern="[A-Za-z0-9][A-Za-z0-9\-]*" required></label>
-  <label>화면 제목<input id="name" autocomplete="off" placeholder="GH Status"></label>
-  <p class="hint">이 PC에 로그인된 GitHub CLI(gh)로 읽습니다. GitHub에 쓰는 것은 Codex 재리뷰 버튼뿐이고, 토큰은 저장하지 않습니다.</p>
-  <button class="btn main">저장</button>
- </form>
-</section>
 <section class="note" id="err" hidden role="alert"><p id="errText"></p></section>
 <div class="kinds" role="tablist" aria-label="종류">
  <button role="tab" id="kind-pr" aria-selected="true">PR</button>
@@ -188,14 +188,20 @@ h2{font-size:16px;margin:10px 0 6px}
  </aside>
 </div>
 </div>
-<dialog id="guide" aria-labelledby="guideName">
+<dialog class="sheet" id="prefs" aria-labelledby="prefName">
+ <div class="ghead"><h2 id="prefName">설정</h2><button class="btn" id="prefReset">처음 값으로</button><button class="btn main" id="prefClose">닫기</button></div>
+ <p id="prefNote" role="alert" hidden></p>
+ <div class="sbody" id="prefBody"></div>
+</dialog>
+<dialog class="sheet" id="guide" aria-labelledby="guideName">
  <div class="ghead"><h2 id="guideName">가이드</h2><button class="btn main" id="guideClose">닫기</button></div>
- <div id="guideBody"></div>
+ <div class="sbody" id="guideBody"></div>
 </dialog>
 <script>
 {
 let ORG = "", ME = "";
-const EVERY = 5 * 60e3, DAY = 864e5, CAP = 300;
+let EVERY = 5 * 6e4;
+const DAY = 864e5, CAP = 300;
 const $ = id => document.getElementById(id);
 const read = (s, k) => { try { return JSON.parse(s.getItem(k)); } catch { return null; } };
 const save = (s, k, v) => { try { s.setItem(k, JSON.stringify(v)); } catch {} };
@@ -210,13 +216,16 @@ const host = (() => {
   const post = m => view?.postMessage(JSON.stringify(m));
   return { on: !!view, post, review: (repo, num, team, must) => new Promise(done => { wait.set(++id, done); post({ op: "review", id, repo, num, team, must }); }), gh: (path, input) => new Promise(done => { wait.set(++id, done); post({ op: "gh", id, path, input }); }) };
 })();
+const OK_ORG = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
+const basic = () => ({ name: "", theme: "", size: 1, dense: false, off: [], start: "", wait: 2, age: 7, tell: [], count: "ask", every: 5, org: "" });
+const cfg = Object.assign(basic(), { name: read(localStorage, "config")?.title || "", org: read(localStorage, "config")?.org || "" }, read(localStorage, "settings"));
 /* 머지 가능: 초안·충돌이 아니고, 검사 통과, 수정 요청이나 필수 승인이 남지 않았고, Codex 지적이 없음(Codex를 안 쓰는 저장소는 뺀 나머지 조건만) */
 const ready = p => !p.draft && !p.bot && !p.conflict && p.ci === "SUCCESS" && !["CHANGES_REQUESTED", "REVIEW_REQUIRED"].includes(p.review) && (codex[p.url]?.step === "clean" || !reviewed.has(p.repo));
 /* 답이 없는 리뷰 요청 가운데 가장 오래된 것이 며칠째인지 */
 const days = iso => Math.floor((Date.now() - Date.parse(iso)) / DAY);
 const waited = p => Math.max(-1, ...(p.waits || []).map(w => days(w.at)));
 const TABS = {
-  pr: [["review", "리뷰 요청", p => p.asked], ["mine", "내 PR", p => p.who === ME], ["ready", "머지 가능", ready], ["wait", "오래 기다린 리뷰", p => !p.draft && !p.bot && waited(p) >= 2], ["team", "팀 전체", p => !p.bot], ["bot", "봇", p => p.bot]],
+  pr: [["review", "리뷰 요청", p => p.asked], ["mine", "내 PR", p => p.who === ME], ["ready", "머지 가능", ready], ["wait", "오래 기다린 리뷰", p => !p.draft && !p.bot && waited(p) >= cfg.wait], ["team", "팀 전체", p => !p.bot], ["bot", "봇", p => p.bot]],
   issue: [["mine", "내 담당", () => "assignee:" + ME], ["wrote", "내가 작성", () => "author:" + ME], ["team", "전체", () => ""]],
   mile: [["all", "전체", () => true], ["mine", "내 담당 있음", m => m.mine], ["due", "기한 2주 안·지남", m => m.open && left(m) <= 14], ["done", "닫아도 됨", m => m.closed && !m.open]],
   proj: [], // 프로젝트마다 상태 이름이 달라서 읽은 뒤에 정해진다
@@ -412,7 +421,7 @@ function row(p) {
     mark(silent(c), "red", "댓글 없음");
     mark(c.pushed && !running(p), "purple", "수정 올림, 재리뷰 대기");
   }
-  if (st.kind === "pr" && st.tabs.pr === "wait") for (const w of p.waits.filter(w => days(w.at) >= 2)) mark(true, days(w.at) >= 5 ? "red" : "amber", w.who + " " + days(w.at) + "일째 대기");
+  if (st.kind === "pr" && st.tabs.pr === "wait") for (const w of p.waits.filter(w => days(w.at) >= cfg.wait)) mark(true, days(w.at) >= cfg.wait + 3 ? "red" : "amber", w.who + " " + days(w.at) + "일째 대기");
   mark(p.ci === "FAILURE" || p.ci === "ERROR", "red", "검사 실패");
   mark(p.ci === "PENDING" || p.ci === "EXPECTED", "blue", "검사 중");
   mark(p.ci === "SUCCESS", "green", "검사 통과");
@@ -425,7 +434,7 @@ function row(p) {
   for (const l of p.labels || []) mark(true, "gray", l);
   const d = Math.floor((Date.now() - Date.parse(p.created)) / DAY);
   say(true, p.repo + (p.num ? " #" + p.num : "")); say(st.kind !== "proj", p.who); say(p.ms, p.ms);
-  if (pull && d >= 7) mark(true, "amber", d + "일째 열림"); else say(true, d ? d + "일째 열림" : "24시간 안에 올림");
+  if (pull && d >= cfg.age) mark(true, "amber", d + "일째 열림"); else say(true, d ? d + "일째 열림" : "24시간 안에 올림");
   say(true, "갱신 " + ago(p.updated));
   say(p.to?.length, "담당 " + p.to?.join(", "));
   let title = el("div", "t", p.title);
@@ -459,7 +468,7 @@ function when() {
   const d = cur();
   $("refresh").disabled = busy;
   $("refresh").textContent = busy ? "갱신 중" : "지금 갱신";
-  $("when").title = live ? "5분마다 자동으로 갱신합니다" : "";
+  $("when").title = live ? cfg.every + "분마다 자동으로 갱신합니다" : "";
   if (!d) { $("when").textContent = busy ? "읽는 중" : "아직 읽지 않음"; return; }
   const t = new Date(d.at), two = n => String(n).padStart(2, "0");
   $("when").textContent = "마지막 갱신 " + (t.getMonth() + 1) + "/" + t.getDate() + " " + two(t.getHours()) + ":" + two(t.getMinutes());
@@ -514,7 +523,7 @@ function draw() {
     $("part").textContent = "이름에 deploy, rollback, 배포가 들어간 워크플로마다 마지막 실행 하나씩입니다." + (deploys.failed ? " " + deploys.failed + "건은 읽지 못했습니다." : "");
   }
   if (st.kind === "pr" && tab === "ready") { $("part").hidden = false; $("part").textContent = "검사 통과, 충돌 없음, 남은 수정 요청 없음, Codex 지적 없음을 모두 채운 PR입니다. 승인은 필수로 걸린 저장소에서만 따집니다."; }
-  if (st.kind === "pr" && tab === "wait") { $("part").hidden = false; $("part").textContent = "리뷰 요청을 받고 2일 넘게 답이 없는 PR입니다. 오래된 순서입니다."; }
+  if (st.kind === "pr" && tab === "wait") { $("part").hidden = false; $("part").textContent = "리뷰 요청을 받고 " + cfg.wait + "일 넘게 답이 없는 PR입니다. 오래된 순서이고, 기준은 설정에서 바꿉니다."; }
   if (st.kind === "codex" && tab === "reply") { $("part").hidden = false; $("part").textContent = "마지막 Codex 리뷰에 지적이 있는데, 그 뒤로 작성자가 댓글을 달지 않은 PR입니다. 수정 커밋만 올린 것도 들어갑니다."; }
   if (proj && (board.error || board.cut || !board.list.length)) {
     $("part").hidden = false;
@@ -552,8 +561,8 @@ const TAGS = [
     ["red", "수정 요청", /^수정 요청/, "리뷰어가 수정을 요청했습니다."],
     ["red", "충돌", /^충돌/, "대상 브랜치와 충돌해서 그대로는 머지할 수 없습니다."],
     ["gray", "초안", /^초안/, "아직 리뷰받을 준비가 되지 않은 PR입니다."],
-    ["amber", "7일째 열림", /일째 열림$/, "열린 지 7일이 넘은 PR입니다."],
-    ["amber", "kim 3일째 대기", /일째 대기$/, "리뷰 요청을 받은 사람이 2일 넘게 답하지 않았습니다. 5일부터 빨강입니다."],
+    ["amber", "7일째 열림", /일째 열림$/, "설정에서 정한 날(처음 값 7일)을 넘겨 열려 있는 PR입니다."],
+    ["amber", "kim 3일째 대기", /일째 대기$/, "리뷰 요청을 받은 사람이 설정에서 정한 날(처음 값 2일)을 넘겨 답하지 않았습니다. 거기서 3일이 더 지나면 빨강입니다."],
     ["amber", "담당 없음", /^담당 없음/, "담당자가 정해지지 않았습니다."],
   ]],
   ["Actions와 배포", [
@@ -583,8 +592,9 @@ const USE = [
   ["Actions, 배포", "Actions는 돌고 있는 작업과 지금 단계, 배포는 배포 워크플로마다 마지막 실행 하나입니다."],
   ["불러올 저장소", "여기서 고른 저장소만 모든 탭에 나오고 다음에도 기억합니다. 줄을 따라 끌면 여러 개를 한 번에 고릅니다."],
   ["저장소 순서", "저장소별 옆의 순서를 누르고, 저장소를 끌거나 ☆를 눌러 점선 위로 올리면 맨 위에 고정됩니다. 마일스톤과 불러올 저장소 목록에도 같은 순서로 나옵니다."],
+  ["설정", "화면 이름, 테마, 글자 크기, 보일 탭, 알림, 기준일, 조직을 바꿉니다. 이 기기에만 저장됩니다."],
   ["저장소별, 작성자별", "보고 있는 목록만 잠깐 좁힙니다. 다시 누르면 풀립니다."],
-  ["갱신", "바뀐 PR은 1분, 도는 중인 리뷰는 15초, 전체는 5분마다 새로 읽습니다. 지금 갱신을 누르면 바로 읽습니다."],
+  ["갱신", "바뀐 PR은 1분, 도는 중인 리뷰는 15초, 전체는 설정에서 정한 주기(처음 값 5분)마다 새로 읽습니다. 지금 갱신을 누르면 바로 읽습니다."],
 ];
 const explain = text => TAGS.flatMap(g => g[1]).findLast(t => t[2].test(text))?.[3] || "";
 function guide() {
@@ -666,6 +676,134 @@ function dragOrder(box) {
 }
 $("barOrder").onclick = () => { ordering = !ordering; draw(); if (ordering && !names.length && live) loadNames().then(() => names.length && draw(), console.warn); };
 dragOrder($("byRepo"));
+/* ---- 설정: 이 기기에만 저장한다 ---- */
+const tabName = k => $("kind-" + k).textContent;
+const PREFS = [
+  ["화면", [
+    { k: "name", name: "화면 이름", why: "창 위에 보이는 이름입니다.", text: "GH Status" },
+    { k: "theme", name: "테마", of: [["", "시스템"], ["light", "밝게"], ["dark", "어둡게"]] },
+    { k: "size", name: "글자 크기", of: [[.9, "작게"], [1, "보통"], [1.12, "크게"], [1.25, "더 크게"]] },
+    { k: "dense", name: "목록 간격", why: "촘촘하게는 제목을 한 줄로 줄여 더 많이 보입니다.", of: [[false, "보통"], [true, "촘촘하게"]] },
+  ]],
+  ["탭", [
+    { k: "off", inv: true, name: "보일 탭", why: "안 쓰는 탭은 끄세요. 하나는 남겨야 합니다.", many: true, of: KINDS.map(k => [k, tabName(k)]) },
+    { k: "start", name: "처음 여는 탭", of: [["", "마지막에 보던 탭"], ...KINDS.map(k => [k, tabName(k)])] },
+  ]],
+  ["기준", [
+    { k: "wait", name: "오래 기다린 리뷰", why: "리뷰 요청에 답이 없는 날이 이만큼 되면 모읍니다.", of: [1, 2, 3, 5, 7].map(n => [n, n + "일"]) },
+    { k: "age", name: "오래 열린 PR", why: "이만큼 열려 있으면 노란 태그를 붙입니다.", of: [3, 7, 14, 30].map(n => [n, n + "일"]) },
+  ]],
+  ["알림과 갱신", [
+    { k: "tell", name: "알림", why: "켠 뒤에 새로 생긴 것만 알립니다.", many: true, of: [["ask", "새 리뷰 요청"], ["codex", "Codex 리뷰 끝남"], ["ci", "내 PR 검사 실패"]] },
+    { k: "count", name: "트레이 숫자", of: [["ask", "리뷰 요청"], ["reply", "댓글 필요한 내 PR"], ["", "없음"]] },
+    { k: "every", name: "전체 갱신 주기", why: "바뀐 PR은 이 값과 상관없이 1분마다 읽습니다.", of: [3, 5, 10, 30].map(n => [n, n + "분"]) },
+  ]],
+  ["GitHub", [
+    { k: "org", name: "조직", why: "바꾸면 저장소 선택과 순서를 비우고 새로 읽습니다.", text: "예: my-company" },
+  ]],
+];
+const inks = []; // 설정 창의 버튼 모양을 지금 값에 맞춘다
+const FACE = document.documentElement.dataset.theme;
+function wear() { // 값을 화면에 입힌다
+  const root = document.documentElement;
+  $("title").textContent = document.title = cfg.name || "GH Status";
+  if (cfg.theme || FACE) root.dataset.theme = cfg.theme || FACE; else delete root.dataset.theme;
+  root.style.setProperty("--z", cfg.size); root.classList.toggle("dense", cfg.dense);
+  EVERY = cfg.every * 6e4;
+  for (const k of KINDS) $("kind-" + k).hidden = cfg.off.includes(k);
+  if (cfg.off.includes(st.kind)) st.kind = KINDS.find(k => !cfg.off.includes(k)) || "pr";
+  for (const f of inks) f();
+}
+async function put(k, v) {
+  $("prefNote").hidden = true;
+  if (k === "tell" && v.length > cfg.tell.length) {
+    const why = await allowTell();
+    if (why) { $("prefNote").textContent = why; $("prefNote").hidden = false; return wear(); }
+    if (!cfg.tell.length) tell("알림을 켰습니다. 새 소식이 있으면 이렇게 알려 드립니다.");
+  }
+  const org = k === "org" && v !== ORG;
+  cfg[k] = v; save(localStorage, "settings", cfg);
+  if (org) {
+    ORG = v; prs = issues = runs = miles = board = deploys = seen = null; flows = {}; asked = {}; names = []; codex = {}; st.watch = []; st.repos = []; st.order = []; live = false;
+    for (const x of ["pr-live", "issue-live", "run-live", "pr-repos", "codex-live", "mile-live", "board-live", "deploy-live", "flows", "asked"]) localStorage.removeItem(x);
+  }
+  wear(); if (k === "every") pace();
+  draw(); tray(); if (org) load();
+}
+function prefs() {
+  const body = $("prefBody");
+  if (!body.firstChild) {
+    for (const [group, items] of PREFS) {
+      body.append(el("h3", "", group));
+      for (const o of items) {
+        const line = el("div", "pref"), say = el("div"), id = "pref-" + o.k;
+        const label = el(o.text ? "label" : "b", "", o.name); label.id = id; say.append(label);
+        if (o.why) say.append(el("p", "hint", o.why));
+        line.append(say);
+        if (o.text) {
+          const i = el("input"); i.id = "set-" + o.k; label.htmlFor = i.id; i.maxLength = 40; i.placeholder = o.text; i.autocomplete = "off"; i.spellcheck = false;
+          i.onchange = () => {
+            const v = i.value.trim();
+            if (o.k === "org" && !OK_ORG.test(v)) { $("prefNote").textContent = "조직 이름은 영문, 숫자, 하이픈만 쓸 수 있습니다."; $("prefNote").hidden = false; i.value = ORG; return; }
+            put(o.k, v);
+          };
+          i.onkeydown = e => { if (e.key === "Enter") i.blur(); };
+          inks.push(() => { if (document.activeElement !== i) i.value = o.k === "org" ? ORG : cfg[o.k]; });
+          line.append(i);
+        } else {
+          const seg = el("div", "seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-labelledby", id);
+          for (const [v, text] of o.of) {
+            const b = el("button", "", text), has = () => o.many ? cfg[o.k].includes(v) !== !!o.inv : cfg[o.k] === v; b.type = "button";
+            b.onclick = () => {
+              if (!o.many) return put(o.k, v);
+              const next = o.of.map(x => x[0]).filter(x => cfg[o.k].includes(x) !== (x === v));
+              if (!o.inv || next.length < o.of.length) put(o.k, next);
+            };
+            inks.push(() => b.setAttribute("aria-pressed", has()));
+            seg.append(b);
+          }
+          line.append(seg);
+        }
+        body.append(line);
+      }
+    }
+  }
+  $("prefNote").hidden = true; wear(); $("prefs").showModal(); body.scrollTop = 0;
+}
+$("config").onclick = prefs;
+$("prefClose").onclick = () => $("prefs").close();
+$("prefs").onclick = e => { if (e.target === $("prefs")) $("prefs").close(); };
+let sure;
+$("prefReset").onclick = () => { // 두 번 눌러야 지운다. 조직과 저장소 선택은 그대로 둔다
+  const b = $("prefReset"), back = () => { clearTimeout(sure); sure = 0; b.textContent = "처음 값으로"; };
+  if (!sure) { b.textContent = "한 번 더 누르면 되돌립니다"; sure = setTimeout(back, 4000); return; }
+  back(); Object.assign(cfg, basic(), { org: ORG }); save(localStorage, "settings", cfg);
+  wear(); pace(); draw(); tray();
+};
+/* ---- 알림: 처음 읽은 것을 기준으로 삼고, 그 뒤에 달라진 것만 알린다 ---- */
+let seen = null;
+function news() {
+  if (!prs || !live) return;
+  const now = {}, out = [], broken = ["FAILURE", "ERROR"];
+  for (const p of prs.prs) {
+    const c = codex[p.url], was = seen?.[p.url] || {}, me = p.who === ME, at = p.repo + " #" + p.num, bad = broken.includes(p.ci);
+    now[p.url] = { asked: p.asked, at: c?.at, bad };
+    if (!seen || p.bot || !watched(p.repo)) continue;
+    if (cfg.tell.includes("ask") && p.asked && !was.asked) out.push("리뷰 요청: " + at + " " + p.title);
+    if (cfg.tell.includes("codex") && c?.review && c.at > (was.at || "") && (me || asked[p.url])) out.push("Codex 리뷰 끝남: " + at + " " + (counts(c.review) || (c.review.left ? "앞 지적 " + c.review.left + "건 남음" : c.review.level === "🟢" ? "지적 없음" : "확인 필요")));
+    if (cfg.tell.includes("ci") && me && bad && !was.bad) out.push("검사 실패: " + at + " " + p.title);
+  }
+  seen = now;
+  if (out.length > 3) tell("새 소식 " + out.length + "건. " + out[0]); else out.forEach(tell);
+}
+/* 메뉴 막대(트레이)에 숫자와 함께 보일 PR */
+function badge() {
+  const what = cfg.count === "reply" ? "댓글 필요한 내 PR" : "리뷰 요청", pick = cfg.count === "reply" ? p => p.who === ME && silent(codex[p.url]) : p => p.asked;
+  return { what, list: prs.prs.filter(p => pick(p) && watched(p.repo)).sort((a, b) => b.updated.localeCompare(a.updated)) };
+}
+const tell = text => host.post({ op: "notify", text: text.slice(0, 200) });
+const allowTell = async () => "";
+const pace = () => {}; // 앱이 1분마다 부르는 tick()이 주기를 본다
 const synced = ["proj", "who", "sort"].map(id => {
   const s = $(id), box = el("div", "dd " + id), b = el("button", "btn"), list = el("ul"), label = s.getAttribute("aria-label");
   s.hidden = true; s.after(box); box.append(b, list);
@@ -944,11 +1082,11 @@ async function follow() {
     save(localStorage, "codex-live", codex);
   } catch (e) { console.warn(e); } // 다음 차례에 다시 본다
   following = false;
-  draw();
+  draw(); if (!busy && !reading) news();
 }
 /* 1분마다: 그사이 바뀐 PR만 다시 읽어 합친다. 전체는 5분마다 새로 읽는다 */
 async function recent() {
-  if (!live || busy || following || document.hidden || !prs) return;
+  if (!live || busy || following || document.hidden && !cfg.tell.length || !prs) return;
   const from = new Date(Date.parse(prs.at) - 12e4).toISOString().slice(0, 19) + "Z", at = new Date().toISOString();
   const r = await search(Q_PR, "is:pr archived:false org:" + ORG + " updated:>=" + from, asPR, 300);
   if (busy) return;
@@ -956,7 +1094,7 @@ async function recent() {
   prs = { ...prs, at, prs: [...prs.prs.filter(p => !got.has(p.url)), ...r.rows.filter(p => p.state === "OPEN")] };
   save(localStorage, "pr-live", prs);
   await loadCodex();
-  draw(); tray();
+  draw(); tray(); news();
 }
 setInterval(() => follow(), 15e3); setInterval(() => recent().catch(console.warn), 6e4);
 function actions(p) {
@@ -1104,7 +1242,7 @@ async function load() {
   // 댓글이 길어 가장 늦으므로 나머지를 먼저 보이고 이어서 읽는다. 실패해도 다른 목록은 그대로 쓴다
   if (live && !reading) {
     reading = true;
-    await loadCodex().then(draw, e => { $("errText").textContent = "Codex 리뷰를 읽지 못했습니다. " + e.message; $("err").hidden = false; });
+    await loadCodex().then(() => { draw(); tray(); news(); }, e => { $("errText").textContent = "Codex 리뷰를 읽지 못했습니다. " + e.message; $("err").hidden = false; });
     reading = false;
   }
   if (!again) host.post({ op: "loaded" });
@@ -1112,8 +1250,8 @@ async function load() {
 }
 function tray() {
   if (!prs) return;
-  const asked = prs.prs.filter(p => p.asked && watched(p.repo)).sort((a, b) => b.updated.localeCompare(a.updated));
-  host.post({ op: "tray", count: asked.length, items: asked.slice(0, 10).map(p => ({ text: (p.repo + " #" + p.num + "  " + p.title).slice(0, 70), url: p.url })) });
+  const { what, list } = badge();
+  host.post({ op: "tray", what, show: !!cfg.count, count: list.length, items: list.slice(0, 10).map(p => ({ text: (p.repo + " #" + p.num + "  " + p.title).slice(0, 70), url: p.url })) });
 }
 /* 창이 숨어 있으면 페이지 타이머가 느려져서, 1분마다 앱이 알려 준다 */
 function tick() {
@@ -1124,34 +1262,17 @@ function tick() {
   const going = [...new Set(runs.rows.filter(p => p.state !== "completed" && watched(p.repo)).map(p => p.repo))];
   if (going.length) loadRuns(going).then(() => st.kind === "action" && draw(), console.error);
 }
-function setup(yes) {
-  $("setup").hidden = !yes; $("config").setAttribute("aria-expanded", yes);
-  if (yes) { const c = read(localStorage, "config") || {}; $("org").value = c.org || ORG; $("name").value = c.title || ""; $("org").focus(); }
-}
-function apply(c) {
-  ORG = c.org || ""; $("title").textContent = document.title = c.title || "GH Status";
-}
-$("config").onclick = () => setup($("setup").hidden);
-$("setupForm").onsubmit = e => {
-  e.preventDefault();
-  const c = { org: $("org").value.trim(), title: $("name").value.trim() }, changed = c.org !== ORG;
-  save(localStorage, "config", c); apply(c); setup(false);
-  if (changed) {
-    prs = issues = runs = miles = board = deploys = null; flows = {}; asked = {}; names = []; codex = {}; st.watch = []; st.repos = []; live = false;
-    for (const k of ["pr-live", "issue-live", "run-live", "pr-repos", "codex-live", "mile-live", "board-live", "deploy-live", "flows", "asked"]) localStorage.removeItem(k);
-  }
-  draw(); load();
-};
-$("refresh").onclick = () => ORG ? load() : setup(true);
+$("refresh").onclick = () => ORG ? load() : prefs();
 const pin = () => { $("pin").setAttribute("aria-pressed", st.pin); host.post({ op: "pin", on: st.pin }); };
 $("pin").onclick = () => { st.pin = !st.pin; keep(); pin(); };
 
 const ask = new URLSearchParams(location.search); // 빌드 검사에서만 쓴다
-apply(ask.get("org") ? { org: ask.get("org") } : read(localStorage, "config") || {});
+ORG = [ask.get("org"), cfg.org].find(x => OK_ORG.test(x || "")) || "";
+if (cfg.start) st.kind = cfg.start;
 if (KINDS.includes(ask.get("kind"))) st.kind = ask.get("kind");
 prs = read(localStorage, "pr-live"); issues = read(localStorage, "issue-live"); runs = read(localStorage, "run-live");
-pin(); draw(); tray();
-if (ORG) load().then(() => live && loadNames()).catch(console.error); else setup(true);
+wear(); pin(); draw(); tray();
+if (ORG) load().then(() => live && loadNames()).catch(console.error); else prefs();
 }
 </script>
 </body>
