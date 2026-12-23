@@ -1,0 +1,23 @@
+{
+ "data": {
+  "organization": {
+   "repositories": {
+    "pageInfo": {
+     "hasNextPage": false,
+     "endCursor": null
+    },
+    "nodes": [
+     {
+      "name": "app"
+     },
+     {
+      "name": "api"
+     },
+     {
+      "name": "web"
+     }
+    ]
+   }
+  }
+ }
+}

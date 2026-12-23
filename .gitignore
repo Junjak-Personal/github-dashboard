@@ -3,3 +3,6 @@ build/
 build.log
 xcuserdata/
 *.xcuserstate
+bin/
+obj/
+out/

@@ -1,0 +1,74 @@
+{
+ "data": {
+  "viewer": {
+   "login": "lee"
+  },
+  "search": {
+   "issueCount": 2,
+   "pageInfo": {
+    "hasNextPage": false,
+    "endCursor": null
+   },
+   "nodes": [
+    {
+     "id": "P7",
+     "number": 7,
+     "title": "날짜가 하루 밀림",
+     "url": "https://github.com/acme/api/pull/7",
+     "createdAt": "2026-01-07T00:00:00Z",
+     "updatedAt": "2026-01-17T00:00:00Z",
+     "repository": {
+      "name": "api"
+     },
+     "author": {
+      "__typename": "User",
+      "login": "kim"
+     },
+     "assignees": {
+      "nodes": [
+       {
+        "login": "lee"
+       }
+      ]
+     },
+     "labels": {
+      "nodes": [
+       {
+        "name": "bug"
+       }
+      ]
+     }
+    },
+    {
+     "id": "P8",
+     "number": 8,
+     "title": "검색 결과가 비어 있음",
+     "url": "https://github.com/acme/api/pull/8",
+     "createdAt": "2026-01-08T00:00:00Z",
+     "updatedAt": "2026-01-18T00:00:00Z",
+     "repository": {
+      "name": "api"
+     },
+     "author": {
+      "__typename": "User",
+      "login": "kim"
+     },
+     "assignees": {
+      "nodes": [
+       {
+        "login": "lee"
+       }
+      ]
+     },
+     "labels": {
+      "nodes": [
+       {
+        "name": "bug"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,65 @@
+{
+ "total_count": 3,
+ "workflow_runs": [
+  {
+   "id": 9,
+   "run_number": 9,
+   "name": "ci",
+   "display_title": "로그인 화면 오류 수정",
+   "html_url": "https://github.com/acme/app/actions/runs/9",
+   "triggering_actor": {
+    "login": "lee"
+   },
+   "actor": {
+    "login": "lee"
+   },
+   "head_branch": "main",
+   "workflow_id": 2,
+   "status": "in_progress",
+   "conclusion": null,
+   "created_at": "2026-01-10T00:00:00Z",
+   "run_started_at": "2026-01-10T00:00:00Z",
+   "updated_at": "2026-01-10T00:02:05Z"
+  },
+  {
+   "id": 8,
+   "run_number": 8,
+   "name": "deploy",
+   "display_title": "로그인 화면 오류 수정",
+   "html_url": "https://github.com/acme/app/actions/runs/8",
+   "triggering_actor": {
+    "login": "lee"
+   },
+   "actor": {
+    "login": "lee"
+   },
+   "head_branch": "main",
+   "workflow_id": 6,
+   "status": "completed",
+   "conclusion": "failure",
+   "created_at": "2026-01-10T00:00:00Z",
+   "run_started_at": "2026-01-10T00:00:00Z",
+   "updated_at": "2026-01-10T00:02:05Z"
+  },
+  {
+   "id": 7,
+   "run_number": 7,
+   "name": "ci",
+   "display_title": "로그인 화면 오류 수정",
+   "html_url": "https://github.com/acme/app/actions/runs/7",
+   "triggering_actor": {
+    "login": "lee"
+   },
+   "actor": {
+    "login": "lee"
+   },
+   "head_branch": "main",
+   "workflow_id": 2,
+   "status": "completed",
+   "conclusion": "failure",
+   "created_at": "2026-01-10T00:00:00Z",
+   "run_started_at": "2026-01-10T00:00:00Z",
+   "updated_at": "2026-01-10T00:02:05Z"
+  }
+ ]
+}

@@ -1,0 +1,30 @@
+{
+ "total_count": 2,
+ "jobs": [
+  {
+   "name": "build",
+   "status": "in_progress",
+   "conclusion": null,
+   "steps": [
+    {
+     "name": "준비",
+     "status": "completed"
+    },
+    {
+     "name": "테스트",
+     "status": "in_progress"
+    },
+    {
+     "name": "정리",
+     "status": "pending"
+    }
+   ]
+  },
+  {
+   "name": "lint",
+   "status": "completed",
+   "conclusion": "success",
+   "steps": []
+  }
+ ]
+}

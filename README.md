@@ -1,6 +1,6 @@
 # GH Status
 
-GitHub 조직의 열린 PR, 이슈, Actions를 보는 macOS 메뉴 막대 앱, 바탕화면 위젯, 아이폰 앱입니다.
+GitHub 조직의 열린 PR, 이슈, Actions를 보는 macOS 메뉴 막대 앱, 바탕화면 위젯, 아이폰 앱, 윈도우 트레이 앱입니다.
 
 - 메뉴 막대에 나에게 온 리뷰 요청 수가 보이고, 누르면 PR·이슈·Actions 목록이 뜹니다.
 - Actions는 돌고 있는 작업과 지금 단계까지 보여 줍니다.
@@ -26,10 +26,20 @@ iOS 17 이상이 필요합니다. Mac의 Xcode에서 `GHStatus.xcodeproj`를 열
 2. 아이폰을 연결하고 실행합니다.
 3. 앱 설정에 조직 이름과 읽기 전용 GitHub 토큰을 넣습니다. 토큰은 아이폰 키체인에만 저장됩니다.
 
+## 윈도우에 설치
+
+윈도우 10 이상과 [GitHub CLI](https://cli.github.com)가 필요합니다. `winget install GitHub.cli` 다음 `gh auth login`을 실행해 둡니다.
+
+1. 이 저장소의 Actions에서 최근 build 실행을 열고 `GHStatus-windows`를 내려받아 원하는 폴더에 풉니다.
+2. `GHStatus.exe`를 실행하고 조직 이름을 넣습니다. 서명이 없는 앱이라 처음 한 번 SmartScreen 경고가 나올 수 있습니다.
+
+창을 닫으면 트레이로 숨고, 트레이 아이콘을 누르면 다시 열립니다. 직접 빌드하려면 `dotnet build Windows/GHStatus.csproj -c Release`를 실행합니다.
+
 ## 구조
 
 - `App`: 메뉴 막대 앱
 - `Phone`: 아이폰 앱
+- `Windows`: 윈도우 트레이 앱. 화면은 `ui/index.html`, gh 실행과 트레이는 C#이 맡습니다.
 - `Core`: Mac과 아이폰이 함께 쓰는 조회와 목록
 - `Widget`: 바탕화면 위젯. 앱이 `~/Library/Application Support/GHStatus/status.json`에 쓴 요약만 읽습니다.
 - `Shared`: 앱과 위젯이 함께 쓰는 코드

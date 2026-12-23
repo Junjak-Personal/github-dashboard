@@ -1,0 +1,21 @@
+// 윈도우 앱의 화면 검사용 가짜 gh. FAKE_GH_DATA 폴더에 있는 지어낸 응답을 돌려준다.
+using System;
+using System.IO;
+using System.Text;
+
+static class FakeGh
+{
+    static int Main(string[] args)
+    {
+        string path = args[1], name = path.Contains("/jobs") ? "jobs" : "runs";
+        if (path == "graphql")
+        {
+            string body = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8).ReadToEnd();
+            name = body.Contains("nodes(ids:") ? "codex" : body.Contains("organization(") ? "repos"
+                : body.Contains("is:issue") ? "issues" : body.Contains("search(") ? "prs" : "viewer";
+        }
+        byte[] data = File.ReadAllBytes(Path.Combine(Environment.GetEnvironmentVariable("FAKE_GH_DATA"), name + ".json"));
+        using (Stream output = Console.OpenStandardOutput()) output.Write(data, 0, data.Length);
+        return 0;
+    }
+}

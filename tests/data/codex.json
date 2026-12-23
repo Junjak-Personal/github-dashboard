@@ -1,0 +1,134 @@
+{
+ "data": {
+  "nodes": [
+   {
+    "url": "https://github.com/acme/app/pull/1",
+    "author": {
+     "login": "kim"
+    },
+    "commits": {
+     "nodes": [
+      {
+       "commit": {
+        "oid": "aaaaaaa111",
+        "committedDate": "2026-01-05T00:00:00Z"
+       }
+      }
+     ]
+    },
+    "comments": {
+     "nodes": [
+      {
+       "author": {
+        "login": "bot"
+       },
+       "createdAt": "2026-01-06T00:00:00Z",
+       "url": "https://github.com/acme/app/pull/1#c0",
+       "body": "<!-- codex-review -->\n## Codex 리뷰\n\n**판정**: 🔴 머지 금지 · 만료된 토큰을 그대로 받습니다.\n\n### 앞 지적 처리\n\n| 앞 # | 심각도 | 요약 | 상태 |\n|---|---|---|---|\n| 1 | 높음 | 이전 | 해결 |\n| 2 | 중간 | 이전 | 남음 |\n\n### 지적\n\n| # | 심각도 | 위치 | 요약 |\n|---|---|---|---|\n| 1 | 높음 | `a:0` | 만료 시각을 확인하지 않습니다. |\n| 2 | 중간 | `a:1` | `a \\| b`일 때 멈춥니다. |\n| 3 | 낮음 | `a:2` | 이름이 다릅니다. |\n| 4 | 중간 | `a:3` | 기록이 남지 않습니다. |\n\n<sub>Codex 자동 리뷰 · aaaaaaa · 3개 파일</sub>"
+      },
+      {
+       "author": {
+        "login": "bot"
+       },
+       "createdAt": "2026-01-06T01:00:00Z",
+       "url": "https://github.com/acme/app/pull/1#c1",
+       "body": "<!-- codex-review -->\n앞 리뷰와 같은 커밋(aaaaaaa)이라 다시 리뷰하지 않았습니다."
+      },
+      {
+       "author": {
+        "login": "kim"
+       },
+       "createdAt": "2026-01-07T00:00:00Z",
+       "url": "https://github.com/acme/app/pull/1#c2",
+       "body": "확인하겠습니다"
+      }
+     ]
+    }
+   },
+   {
+    "url": "https://github.com/acme/api/pull/2",
+    "author": {
+     "login": "lee"
+    },
+    "commits": {
+     "nodes": [
+      {
+       "commit": {
+        "oid": "bbbbbbb222",
+        "committedDate": "2026-01-05T00:00:00Z"
+       }
+      }
+     ]
+    },
+    "comments": {
+     "nodes": [
+      {
+       "author": {
+        "login": "bot"
+       },
+       "createdAt": "2026-01-06T00:00:00Z",
+       "url": "https://github.com/acme/api/pull/2#c0",
+       "body": "<!-- codex-review -->\n## Codex 리뷰\n\n**판정**: 🟡 확인 권장 · 색인이 빠졌습니다.\n\n### 지적\n\n| # | 심각도 | 위치 | 요약 |\n|---|---|---|---|\n| 1 | 중간 | `a:0` | 색인이 없습니다. |\n\n<sub>Codex 자동 리뷰 · ccccccc · 3개 파일</sub>"
+      }
+     ]
+    }
+   },
+   {
+    "url": "https://github.com/acme/web/pull/3",
+    "author": {
+     "login": "park"
+    },
+    "commits": {
+     "nodes": [
+      {
+       "commit": {
+        "oid": "ddddddd333",
+        "committedDate": "2026-01-05T00:00:00Z"
+       }
+      }
+     ]
+    },
+    "comments": {
+     "nodes": [
+      {
+       "author": {
+        "login": "bot"
+       },
+       "createdAt": "2026-01-06T00:00:00Z",
+       "url": "https://github.com/acme/web/pull/3#c0",
+       "body": "<!-- codex-review -->\n## Codex 리뷰\n\n**판정**: 🟢 지적 없음 · 좋습니다.\n\n<sub>Codex 자동 리뷰 · ddddddd · 3개 파일</sub>"
+      }
+     ]
+    }
+   },
+   {
+    "url": "https://github.com/acme/web/pull/4",
+    "author": {
+     "login": "kim"
+    },
+    "commits": {
+     "nodes": [
+      {
+       "commit": {
+        "oid": "eeeeeee444",
+        "committedDate": "2026-01-05T00:00:00Z"
+       }
+      }
+     ]
+    },
+    "comments": {
+     "nodes": [
+      {
+       "author": {
+        "login": "bot"
+       },
+       "createdAt": "2026-01-06T00:00:00Z",
+       "url": "https://github.com/acme/web/pull/4#c0",
+       "body": "## Terraform plan"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

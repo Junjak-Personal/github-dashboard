@@ -1,0 +1,194 @@
+{
+ "data": {
+  "viewer": {
+   "login": "lee"
+  },
+  "search": {
+   "issueCount": 5,
+   "pageInfo": {
+    "hasNextPage": false,
+    "endCursor": null
+   },
+   "nodes": [
+    {
+     "id": "P1",
+     "number": 1,
+     "title": "로그인 화면 오류 수정",
+     "url": "https://github.com/acme/app/pull/1",
+     "createdAt": "2026-01-01T00:00:00Z",
+     "updatedAt": "2026-01-11T00:00:00Z",
+     "repository": {
+      "name": "app"
+     },
+     "author": {
+      "__typename": "User",
+      "login": "kim"
+     },
+     "isDraft": false,
+     "reviewDecision": null,
+     "mergeable": "MERGEABLE",
+     "reviewRequests": {
+      "nodes": [
+       {
+        "requestedReviewer": {
+         "login": "lee"
+        }
+       }
+      ]
+     },
+     "commits": {
+      "nodes": [
+       {
+        "commit": {
+         "statusCheckRollup": {
+          "state": "SUCCESS"
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": "P2",
+     "number": 2,
+     "title": "목록 조회 속도 개선",
+     "url": "https://github.com/acme/api/pull/2",
+     "createdAt": "2026-01-02T00:00:00Z",
+     "updatedAt": "2026-01-12T00:00:00Z",
+     "repository": {
+      "name": "api"
+     },
+     "author": {
+      "__typename": "User",
+      "login": "lee"
+     },
+     "isDraft": false,
+     "reviewDecision": null,
+     "mergeable": "CONFLICTING",
+     "reviewRequests": {
+      "nodes": [
+       {
+        "requestedReviewer": {}
+       }
+      ]
+     },
+     "commits": {
+      "nodes": [
+       {
+        "commit": {
+         "statusCheckRollup": {
+          "state": "FAILURE"
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": "P3",
+     "number": 3,
+     "title": "버튼 색 정리",
+     "url": "https://github.com/acme/web/pull/3",
+     "createdAt": "2026-01-03T00:00:00Z",
+     "updatedAt": "2026-01-13T00:00:00Z",
+     "repository": {
+      "name": "web"
+     },
+     "author": {
+      "__typename": "User",
+      "login": "park"
+     },
+     "isDraft": true,
+     "reviewDecision": null,
+     "mergeable": "MERGEABLE",
+     "reviewRequests": {
+      "nodes": [
+       {
+        "requestedReviewer": {}
+       }
+      ]
+     },
+     "commits": {
+      "nodes": [
+       {
+        "commit": {
+         "statusCheckRollup": null
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": "P4",
+     "number": 4,
+     "title": "설명서 고침",
+     "url": "https://github.com/acme/web/pull/4",
+     "createdAt": "2026-01-04T00:00:00Z",
+     "updatedAt": "2026-01-14T00:00:00Z",
+     "repository": {
+      "name": "web"
+     },
+     "author": {
+      "__typename": "User",
+      "login": "kim"
+     },
+     "isDraft": false,
+     "reviewDecision": "APPROVED",
+     "mergeable": "MERGEABLE",
+     "reviewRequests": {
+      "nodes": [
+       {
+        "requestedReviewer": {
+         "login": "lee"
+        }
+       }
+      ]
+     },
+     "commits": {
+      "nodes": [
+       {
+        "commit": {
+         "statusCheckRollup": null
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": "P5",
+     "number": 5,
+     "title": "의존성 갱신",
+     "url": "https://github.com/acme/app/pull/5",
+     "createdAt": "2026-01-05T00:00:00Z",
+     "updatedAt": "2026-01-15T00:00:00Z",
+     "repository": {
+      "name": "app"
+     },
+     "author": {
+      "__typename": "Bot",
+      "login": "renovate"
+     },
+     "isDraft": false,
+     "reviewDecision": null,
+     "mergeable": "MERGEABLE",
+     "reviewRequests": {
+      "nodes": [
+       {
+        "requestedReviewer": {}
+       }
+      ]
+     },
+     "commits": {
+      "nodes": [
+       {
+        "commit": {
+         "statusCheckRollup": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}
