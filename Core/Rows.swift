@@ -77,7 +77,9 @@ struct ItemRow: View {
 
     @ViewBuilder
     private func finding(_ codex: CodexState, _ review: CodexReview) -> some View {
-        Text(review.verdict).font(.caption).lineLimit(2)
+        if !review.verdict.isEmpty {
+            Text(review.verdict).font(.caption).lineLimit(2)
+        }
         ForEach(Array(review.findings.prefix(3).enumerated()), id: \.offset) { _, finding in
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Badge(tag: Tag(text: finding.severity, tone: ["심각", "높음"].contains(finding.severity) ? .red : finding.severity == "중간" ? .amber : .gray))

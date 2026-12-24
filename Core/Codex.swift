@@ -15,6 +15,9 @@ struct CodexReview: Hashable {
     var level: Level
     var verdict: String
     var findings: [Finding]
+    /// 디스크 캐시에서 본문 없이 복원했을 때 심각도별 건수만 보관한다
+    var severityCounts: [String: Int]? = nil
+    var hasDetail: Bool = true
     /// 앞 리뷰의 지적 가운데 아직 해결로 표시되지 않은 수
     var leftover: Int
     /// 리뷰한 커밋의 앞 일곱 자리. 꼬리말 `Codex 자동 리뷰 · 8519452`에서 읽는다
@@ -58,9 +61,20 @@ struct CodexReview: Hashable {
         return result
     }
 
+    var findingCount: Int {
+        hasDetail ? findings.count : (severityCounts?.values.reduce(0, +) ?? 0)
+    }
+
+    var severityMap: [String: Int] {
+        if hasDetail {
+            return Dictionary(grouping: findings, by: \.severity).mapValues(\.count)
+        }
+        return severityCounts ?? [:]
+    }
+
     /// 새 지적이 없어도 앞 지적이 남아 있으면 그 수를 말한다
     var label: String {
-        if !findings.isEmpty { return counts }
+        if findingCount > 0 { return counts }
         if leftover > 0 { return "앞 지적 \(leftover)건 남음" }
         return level == .green ? "지적 없음" : "확인 필요"
     }
@@ -68,9 +82,9 @@ struct CodexReview: Hashable {
     /// "높음 1 · 중간 2"
     var counts: String {
         let order = ["심각", "높음", "중간", "낮음"]
-        let groups = Dictionary(grouping: findings, by: \.severity)
+        let groups = severityMap.filter { $0.value > 0 }
         let names = groups.keys.sorted { (order.firstIndex(of: $0) ?? 9, $0) < (order.firstIndex(of: $1) ?? 9, $1) }
-        return names.map { "\($0) \(groups[$0]?.count ?? 0)" }.joined(separator: " · ")
+        return names.map { "\($0) \(groups[$0] ?? 0)" }.joined(separator: " · ")
     }
 }
 
@@ -89,7 +103,7 @@ struct CodexState: Hashable {
     /// 마지막 리뷰에 남은 지적이 없다
     var clean: Bool {
         guard let review else { return false }
-        return review.level == .green && review.findings.isEmpty && review.leftover == 0
+        return review.level == .green && review.findingCount == 0 && review.leftover == 0
     }
 
     var step: Step {

@@ -12,6 +12,9 @@ DMG="dist/GH-Status.dmg"
 REPO="Junjak-Personal/github-dashboard"
 UPLOAD="${1:-}"
 stop() { printf '\n멈춤: %s\n' "$1" >&2; exit 1; }
+VERSION=$(tr -d '[:space:]' < VERSION)
+[ -n "$VERSION" ] || stop "VERSION 파일이 비어 있습니다."
+TAG="${TAG:-v$VERSION}"
 
 if [ "$UPLOAD" = upload ]; then
   [ -n "${NOTARY:-}" ] || stop "공증받은 것만 올립니다. NOTARY=프로필이름 ./dmg.sh upload 로 실행해 주세요."
@@ -64,6 +67,10 @@ if [ -n "${NOTARY:-}" ]; then
 fi
 echo "만들었습니다: $PWD/$DMG"
 if [ "$UPLOAD" = upload ]; then
-  gh release upload v1.0 "$DMG" --clobber --repo "$REPO"
-  echo "올렸습니다: https://github.com/$REPO/releases/latest"
+  if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+    gh release create "$TAG" --title "GH Status $TAG" --generate-notes --latest --repo "$REPO"
+  fi
+  gh release upload "$TAG" "$DMG" --clobber --repo "$REPO"
+  gh release edit "$TAG" --latest --repo "$REPO"
+  echo "올렸습니다 ($TAG): https://github.com/$REPO/releases/latest"
 fi

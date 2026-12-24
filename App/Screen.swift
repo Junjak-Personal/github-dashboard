@@ -27,6 +27,7 @@ final class Screen: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
     let view: WKWebView
     var onTray: (Tray) -> Void = { _ in }
     var onWidget: (WidgetStatus) -> Void = { _ in }
+    var onClearWidget: () -> Void = {}
     var onPin: (Bool) -> Void = { _ in }
     var onTitle: (String) -> Void = { _ in }
     private let capture: Capture?
@@ -120,6 +121,8 @@ final class Screen: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
                let status = try? WidgetStatus.decoder.decode(WidgetStatus.self, from: data) {
                 onWidget(status)
             }
+        case "clearWidget":
+            onClearWidget()
         case "pin":
             onPin(m["on"] as? Bool ?? false)
         case "zoom":

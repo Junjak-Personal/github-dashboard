@@ -9,7 +9,15 @@
     <AssemblyName>GHStatus</AssemblyName>
     <RootNamespace>GHStatus</RootNamespace>
     <Product>GH Status</Product>
-    <Version>1.0.0</Version>
+    <!-- 명시적 AnyCPU + 64비트 우선: Windows SDK의 암묵적 win-x86 RID 추론과 루트 x86 WebView2Loader.dll 복사를 막고,
+         runtimes/win-{x86,x64,arm64}/native/WebView2Loader.dll 3종을 모두 포함해 x64·ARM64에서 0x8007000B를 근본 방지한다 -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <_AppVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\VERSION').Trim())</_AppVersion>
+    <Version>$(_AppVersion)</Version>
+    <AssemblyVersion>$(_AppVersion.Split('-')[0]).0</AssemblyVersion>
+    <FileVersion>$(_AppVersion.Split('-')[0]).0</FileVersion>
+    <InformationalVersion>$(_AppVersion)</InformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>

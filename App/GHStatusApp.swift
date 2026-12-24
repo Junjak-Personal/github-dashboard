@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let screen = Screen(capture: capture)
         screen.onTray = { [weak self] in self?.show($0) }
         screen.onWidget = { [weak self] status in self?.syncWidget(status) }
+        screen.onClearWidget = { [weak self] in self?.clearWidget() }
         screen.onPin = { [weak self] in self?.pin($0) }
         screen.onTitle = { [weak self] in self?.window?.title = $0 }
         self.screen = screen
@@ -136,6 +137,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         popoverModel.update(status)
         if !capturing {
             _ = try? WidgetStatus.publish(status)
+        }
+    }
+
+    private func clearWidget() {
+        popoverModel.clear()
+        show(Tray())
+        if !capturing {
+            WidgetStatus.clear()
         }
     }
 

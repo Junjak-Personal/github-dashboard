@@ -118,10 +118,12 @@ struct WidgetStatus: Codable, Equatable {
 
     /// App Group 공유 컨테이너. CI 임시 서명 등 컨테이너가 없을 때는 로컬 폴더로 안전하게 폴백한다
     static var containerDirectory: URL {
+        #if canImport(Darwin)
         if let id = groupId,
            let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) {
             return url
         }
+        #endif
         #if os(macOS)
         let home: String
         if let entry = getpwuid(getuid()), let dir = entry.pointee.pw_dir {
@@ -164,6 +166,29 @@ struct WidgetStatus: Codable, Equatable {
         }
         #endif
         return changed
+    }
+
+    /// 조직 전환·계정 변경·로그아웃 시 위젯 스냅샷 파일을 즉시 삭제하고 타임라인을 비운다
+    @discardableResult
+    static func clear(at url: URL = file, reload: Bool = true) -> Bool {
+        let existed = FileManager.default.fileExists(atPath: url.path)
+        try? FileManager.default.removeItem(at: url)
+        #if canImport(WidgetKit)
+        if reload && existed {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        #endif
+        return existed
+    }
+
+    /// 당일이면 HH:mm, 다른 날이면 M/d HH:mm을 돌려준다
+    static func timestampText(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ko_KR")
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = calendar.isDate(date, inSameDayAs: now) ? "HH:mm" : "M/d HH:mm"
+        return formatter.string(from: date)
     }
 
     // MARK: 딥링크

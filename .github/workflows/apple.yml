@@ -1,9 +1,12 @@
 name: apple
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ["VERSION", "App/**", "Core/**", "Phone/**", "PhoneWidget/**", "Screen/**", "Widget/**", "tests/fake_gh.py", "tests/data/**", "dmg.sh", "tools/make_project.py", "GHStatus.xcodeproj/**", ".github/workflows/apple.yml"]
   push:
     branches: [main]
-    paths: ["App/**", "Core/**", "Phone/**", "PhoneWidget/**", "Screen/**", "Widget/**", "tests/fake_gh.py", "tests/data/**", "dmg.sh", "tools/make_project.py", "GHStatus.xcodeproj/**", ".github/workflows/apple.yml"]
+    paths: ["VERSION", "App/**", "Core/**", "Phone/**", "PhoneWidget/**", "Screen/**", "Widget/**", "tests/fake_gh.py", "tests/data/**", "dmg.sh", "tools/make_project.py", "GHStatus.xcodeproj/**", ".github/workflows/apple.yml"]
 permissions:
   contents: read
 concurrency:

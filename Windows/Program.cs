@@ -104,7 +104,12 @@ namespace GHStatus
         void Fail(string text)
         {
             if (capture == null) MessageBox.Show(text, "GH Status", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            else Environment.ExitCode = 1;
+            else
+            {
+                try { File.WriteAllText(capture[1] + ".err.txt", text); } catch (IOException) { }
+                Console.Error.WriteLine(text);
+                Environment.ExitCode = 1;
+            }
             quitting = true;
             Close();
         }
@@ -169,6 +174,9 @@ namespace GHStatus
                 case "tray":
                     var list = m["items"] as System.Collections.ArrayList;
                     Badge((int)m["count"], list?.ToArray() ?? new object[0], m["what"] as string ?? "리뷰 요청", (bool)m["show"]);
+                    break;
+                case "clearWidget":
+                    Badge(0, new object[0]);
                     break;
                 case "notify":
                     if (tray.Visible && m["text"] is string news && news.Length > 0) tray.ShowBalloonTip(5000, "GH Status", news, ToolTipIcon.None);
