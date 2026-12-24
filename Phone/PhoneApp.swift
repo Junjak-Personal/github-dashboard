@@ -61,7 +61,7 @@ struct HomeView: View {
                     if store.busy {
                         ProgressView()
                     } else {
-                        Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                        Button { store.refresh(manual: true) } label: { Image(systemName: "arrow.clockwise") }
                             .accessibilityLabel("지금 갱신")
                     }
                 }
@@ -88,7 +88,7 @@ struct HomeView: View {
                 Toggle("내 PR", isOn: $lens.onlyMine).toggleStyle(.button)
             }
             if let at = store.at {
-                Text(at, format: .dateTime.hour().minute())
+                Text(WidgetStatus.timestampText(at))
                     .font(.footnote)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -123,7 +123,7 @@ struct HomeView: View {
                 }
             }
         }
-        .refreshable { store.refresh() }
+        .refreshable { store.refresh(manual: true) }
     }
 }
 
@@ -185,6 +185,7 @@ struct PhoneSettings: View {
                     if saved {
                         Button("토큰 지우기", role: .destructive) {
                             Token.clear()
+                            store.clearSession()
                             saved = false
                         }
                     }

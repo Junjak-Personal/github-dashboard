@@ -113,3 +113,56 @@ check(WidgetStatus.parseDeepLink(URL(string: "ghstatus://show")!) == .show, "앱
 check(WidgetStatus.parseDeepLink(URL(string: "ghstatus://open?url=https://github.com/acme/web/pull/12")!) == .open(URL(string: "https://github.com/acme/web/pull/12")!), "허용된 GitHub 딥링크")
 check(WidgetStatus.parseDeepLink(URL(string: "ghstatus://open?url=https://evil.example/phish")!) == nil, "허용되지 않은 도메인 차단")
 check(WidgetStatus.openLink("javascript:alert(1)") == WidgetStatus.showAppURL, "잘못된 URL은 앱 열기로 폴백")
+
+// 위젯 삭제 및 당일/타일 시각 포맷 검증
+check(WidgetStatus.clear(at: tempFile, reload: false) == true, "위젯 스냅샷 즉시 삭제")
+check(WidgetStatus.read(from: tempFile) == nil, "삭제된 위젯 스냅샷은 nil")
+check(WidgetStatus.clear(at: tempFile, reload: false) == false, "이미 없는 위젯 스냅샷 삭제는 false")
+check(!WidgetStatus.containerDirectory.path.isEmpty, "플랫폼 공용 컨테이너 경로 확인")
+
+var utc = Calendar(identifier: .gregorian)
+utc.timeZone = TimeZone(secondsFromGMT: 0)!
+let baseNow = utc.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 16, minute: 30))!
+let sameDay = utc.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 9, minute: 5))!
+let prevDay = utc.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 21, minute: 15))!
+check(WidgetStatus.timestampText(sameDay, now: baseNow, calendar: utc) == "09:05", "당일 위젯 시각은 HH:mm")
+check(WidgetStatus.timestampText(prevDay, now: baseNow, calendar: utc) == "12/23 21:15", "당일이 아니면 날짜 포함 M/d HH:mm")
+
+// iOS 경량 메타 캐시(SnapshotCache) 저장·복원·본문 제외·무효화 검증
+let snapFile = FileManager.default.temporaryDirectory.appendingPathComponent("ghstatus-snap-\(UUID().uuidString).json")
+defer { try? FileManager.default.removeItem(at: snapFile) }
+let codexReadMap: [String: Date] = [pulls[0].url: pulls[0].updated]
+let snap = SnapshotCache(org: "acme", me: "lee", savedAt: baseNow, prs: pulls, codex: states, codexRead: codexReadMap)
+try snap.write(to: snapFile)
+
+let rawSnapText = String(decoding: try Data(contentsOf: snapFile), as: UTF8.self)
+check(!rawSnapText.contains("고쳐야 합니다"), "디스크 캐시에 Codex 판정 문장 미저장")
+check(!rawSnapText.contains("빠졌습니다"), "디스크 캐시에 Codex 지적 본문 미저장")
+
+let restored = SnapshotCache.read(org: "acme", me: "lee", now: baseNow.addingTimeInterval(600), from: snapFile)
+check(restored?.restoredPRs.count == 2, "스냅샷 PR 메타 복원")
+check(restored?.codexRead[pulls[0].url] == pulls[0].updated, "스냅샷 codexRead 커서 복원")
+let restoredCodex = restored?.restoredCodex[pulls[0].url]
+check(restoredCodex?.step == .todo, "메타 전용 복원 상태 step 유지")
+check(restoredCodex?.review?.hasDetail == false, "메타 전용 복원은 본문 미보유 표시")
+check(restoredCodex?.review?.counts == "높음 1", "메타 전용 복원 심각도 건수 유지")
+check(restoredCodex?.tags.map(\.text) == ["Codex 높음 1", "댓글 달림"], "메타 전용 복원 표식 일치")
+
+// 조직 불일치 시 즉시 폐기 및 파일 삭제
+check(SnapshotCache.read(org: "other-org", me: "lee", now: baseNow, from: snapFile) == nil, "조직 불일치 스냅샷 거부")
+check(!FileManager.default.fileExists(atPath: snapFile.path), "조직 불일치 스냅샷 파일 즉시 삭제")
+
+// 계정 불일치 시 즉시 폐기 및 파일 삭제
+try snap.write(to: snapFile)
+check(SnapshotCache.read(org: "acme", me: "other-user", now: baseNow, from: snapFile) == nil, "계정 불일치 스냅샷 거부")
+check(!FileManager.default.fileExists(atPath: snapFile.path), "계정 불일치 스냅샷 파일 즉시 삭제")
+
+// 24시간 Hard TTL 초과 시 즉시 폐기 및 파일 삭제
+try snap.write(to: snapFile)
+check(SnapshotCache.read(org: "acme", me: "lee", now: baseNow.addingTimeInterval(SnapshotCache.hardTTL + 1), from: snapFile) == nil, "Hard TTL 초과 스냅샷 거부")
+check(!FileManager.default.fileExists(atPath: snapFile.path), "만료 스냅샷 파일 즉시 삭제")
+
+// clear() 검증
+try snap.write(to: snapFile)
+check(SnapshotCache.clear(at: snapFile) == true, "스냅샷 clear 성공")
+check(SnapshotCache.clear(at: snapFile) == false, "이미 삭제된 스냅샷 clear는 false")

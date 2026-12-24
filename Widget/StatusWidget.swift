@@ -203,7 +203,7 @@ private struct Board: View {
                     Badge(tag: Tag(text: "실패 \(status.failed)", tone: .red)).font(.caption2)
                 }
                 Spacer(minLength: 4)
-                Text(status.at, format: .dateTime.hour().minute())
+                Text(WidgetStatus.timestampText(status.at))
                     .font(.caption2)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -257,7 +257,7 @@ struct StatusView: View {
                                     .fontWeight(.semibold)
                                     .foregroundStyle(.secondary)
                                 Spacer(minLength: 4)
-                                Text(status.at, format: .dateTime.hour().minute())
+                                Text(WidgetStatus.timestampText(status.at))
                                     .font(.caption2)
                                     .monospacedDigit()
                                     .foregroundStyle(.tertiary)

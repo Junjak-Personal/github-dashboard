@@ -32,7 +32,13 @@ final class Store: ObservableObject {
     @Published var missed = 0
     @Published var title = Config.title
 
-    @Published var kind: Kind = .pr { didSet { if kind == .issue && issuesStale { refresh() } } }
+    @Published var kind: Kind = .pr {
+        didSet {
+            if kind == .issue && issuesStale { refresh() }
+            if kind == .action && runsStale { refresh() }
+            if kind == .codex && codexNeedsDetail { refresh() }
+        }
+    }
     /// 불러올 저장소. 비면 전체
     @Published var watch: Set<String> {
         didSet {
@@ -45,12 +51,23 @@ final class Store: ObservableObject {
     private var codexRead: [String: Date] = [:]
     private var issuesAt: Date?
     private var issuesFor: Set<String> = []
+    private var runsAt: Date?
+    private var runsFor: Set<String> = []
+    private var hasLoadedOnce = false
+    private let runsInterval: TimeInterval = 15 * 60
     private var again = false
     private var timers: [Timer] = []
 
     init() {
         watch = Set(UserDefaults.standard.stringArray(forKey: "watch") ?? [])
         names = UserDefaults.standard.stringArray(forKey: "names") ?? []
+        if !Config.org.isEmpty, let snap = SnapshotCache.read(org: Config.org, me: Config.me) {
+            if Config.me.isEmpty { Config.me = snap.me }
+            prs = snap.restoredPRs
+            codex = snap.restoredCodex
+            codexRead = snap.codexRead
+            at = snap.savedAt
+        }
         let full = Timer(timeInterval: 300, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
@@ -67,8 +84,47 @@ final class Store: ObservableObject {
         return issuesFor != watch || Date().timeIntervalSince(issuesAt) > 300
     }
 
+    private var runsStale: Bool {
+        guard let runsAt else { return true }
+        return runsFor != watch || Date().timeIntervalSince(runsAt) > 300
+    }
+
+    private var namesStale: Bool {
+        guard !names.isEmpty, let saved = UserDefaults.standard.object(forKey: "namesAt") as? Date else { return true }
+        return Date().timeIntervalSince(saved) > SnapshotCache.hardTTL
+    }
+
+    private var codexNeedsDetail: Bool {
+        prs.contains { !$0.bot && codex[$0.url]?.review?.hasDetail == false }
+    }
+
     func watched(_ repo: String) -> Bool {
         watch.isEmpty || watch.contains(repo)
+    }
+
+    /// 조직 전환·계정 불일치·토큰 삭제 시 메모리와 디스크 캐시·위젯 스냅샷을 즉시 소거한다
+    func clearCacheData(resetWatch: Bool = false) {
+        prs = []
+        issues = []
+        runs = []
+        names = []
+        issuesAt = nil
+        runsAt = nil
+        codex = [:]
+        codexRead = [:]
+        at = nil
+        hasLoadedOnce = false
+        if resetWatch { watch = [] }
+        UserDefaults.standard.removeObject(forKey: "names")
+        UserDefaults.standard.removeObject(forKey: "namesAt")
+        _ = SnapshotCache.clear()
+        _ = WidgetStatus.clear()
+    }
+
+    /// 토큰을 지울 때 계정과 캐시를 함께 비운다
+    func clearSession() {
+        Config.me = ""
+        clearCacheData(resetWatch: false)
     }
 
     /// 설정을 바꾸면 이전 조직의 목록을 지우고 새로 읽는다
@@ -78,28 +134,24 @@ final class Store: ObservableObject {
         Config.title = title
         self.title = Config.title
         if changed {
-            prs = []
-            issues = []
-            runs = []
-            names = []
-            issuesAt = nil
-            codex = [:]
-            codexRead = [:]
-            watch = []
+            clearCacheData(resetWatch: true)
         }
-        refresh()
+        refresh(manual: true)
     }
 
-    func refresh() {
+    func refresh(manual: Bool = false) {
         guard !Config.org.isEmpty else { return }
         if busy { again = true; return }
         busy = true
         Task {
             do {
-                try await load()
+                try await load(manual: manual)
                 error = nil
             } catch {
                 self.error = error.localizedDescription
+                if error.localizedDescription.contains("토큰") {
+                    clearCacheData(resetWatch: false)
+                }
             }
             busy = false
             publishWidget()
@@ -107,24 +159,35 @@ final class Store: ObservableObject {
         }
     }
 
-    private func load() async throws {
-        Config.me = try await GitHub.viewer()
-        let found = try await GitHub.repositories()
-        guard !found.isEmpty else {
-            throw Failure(text: "\(Config.me) 계정으로는 \(Config.org) 조직의 저장소가 보이지 않습니다. \(Transport.wrongOrg)")
+    private func load(manual: Bool) async throws {
+        let viewer = try await GitHub.viewer()
+        if !Config.me.isEmpty && viewer != Config.me {
+            clearCacheData(resetWatch: false)
         }
-        if found != names {
+        Config.me = viewer
+        if manual || namesStale {
+            let found = try await GitHub.repositories()
+            guard !found.isEmpty else {
+                throw Failure(text: "\(Config.me) 계정으로는 \(Config.org) 조직의 저장소가 보이지 않습니다. \(Transport.wrongOrg)")
+            }
             names = found
             UserDefaults.standard.set(found, forKey: "names")
+            UserDefaults.standard.set(Date(), forKey: "namesAt")
         }
         prs = try await GitHub.pullRequests()
         at = Date()
         publishWidget()
-        // Actions는 저장소마다 따로 물어야 해서, 고른 저장소가 없으면 최근 푸시된 20개만 읽는다
-        let repos = watch.isEmpty ? Array(names.prefix(20)) : watch.sorted()
-        let result = await readRuns(repos)
-        runs = result.rows
-        missed = result.missed
+        // readRuns(20 repos)는 콜드 스타트마다 무조건 부르지 않고 Actions 탭 진입 또는 주기 조건에서만 실행한다
+        let shouldReadRuns = (kind == .action && (runsStale || manual))
+            || (hasLoadedOnce && (runsAt == nil || Date().timeIntervalSince(runsAt!) >= runsInterval))
+        if shouldReadRuns {
+            let repos = watch.isEmpty ? Array(names.prefix(20)) : watch.sorted()
+            let result = await readRuns(repos)
+            runs = result.rows
+            missed = result.missed
+            runsFor = watch
+            runsAt = Date()
+        }
         if kind == .issue {
             let scope = watch
             let list = scope.sorted()
@@ -136,7 +199,9 @@ final class Store: ObservableObject {
             issuesAt = Date()
         }
         // 댓글이 길어 가장 늦으므로 마지막에 읽는다
-        try await loadCodex()
+        try await loadCodex(hydrateDetail: kind == .codex)
+        hasLoadedOnce = true
+        try? SnapshotCache(org: Config.org, me: Config.me, savedAt: at ?? Date(), prs: prs, codex: codex, codexRead: codexRead).write()
     }
 
     /// 화면으로 돌아왔을 때 오래됐으면 다시 읽는다
@@ -144,11 +209,13 @@ final class Store: ObservableObject {
         if Date().timeIntervalSince(at ?? .distantPast) > 60 { refresh() }
     }
 
-    private func loadCodex() async throws {
+    private func loadCodex(hydrateDetail: Bool) async throws {
         let open = Set(prs.map(\.url))
         codex = codex.filter { open.contains($0.key) }
         codexRead = codexRead.filter { open.contains($0.key) }
-        let changed = prs.filter { !$0.bot && codexRead[$0.url] != $0.updated }
+        let changed = prs.filter {
+            !$0.bot && (codexRead[$0.url] != $0.updated || (hydrateDetail && codex[$0.url]?.review?.hasDetail == false))
+        }
         for start in stride(from: 0, to: changed.count, by: 10) {
             let part = Array(changed[start..<min(start + 10, changed.count)])
             let found = try await GitHub.codex(part)

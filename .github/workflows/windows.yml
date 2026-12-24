@@ -1,9 +1,12 @@
 name: windows
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ["VERSION", "Windows/**", "Screen/**", "tests/FakeGh.cs", "tests/data/**", ".github/workflows/windows.yml"]
   push:
     branches: [main]
-    paths: ["Windows/**", "Screen/**", "tests/FakeGh.cs", "tests/data/**", ".github/workflows/windows.yml"]
+    paths: ["VERSION", "Windows/**", "Screen/**", "tests/FakeGh.cs", "tests/data/**", ".github/workflows/windows.yml"]
 permissions:
   contents: read
 concurrency:
@@ -19,24 +22,96 @@ jobs:
           persist-credentials: false
       - name: Build
         run: dotnet build Windows/GHStatus.csproj -c Release -o out -v minimal
+      - name: Package zip and verify architecture layout
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ([string]::IsNullOrWhiteSpace($version)) { throw "VERSION 파일이 비어 있습니다" }
+          Remove-Item -Recurse -Force stage, GH-Status-windows.zip -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Path stage\GH-Status | Out-Null
+          Copy-Item -Path out\* -Destination stage\GH-Status -Recurse
+          Get-ChildItem stage\GH-Status -Include *.pdb, *.xml -Recurse | Remove-Item -Force
+          Get-ChildItem stage\GH-Status -Recurse -File | Select-Object -ExpandProperty FullName
+
+          # 루트에 단일 아키텍처 WebView2Loader.dll이 있으면 0x8007000B 원인이 되므로 즉시 실패시킨다
+          if (Test-Path stage\GH-Status\WebView2Loader.dll) {
+            throw "루트에 WebView2Loader.dll이 남아 있습니다. AnyCPU에서는 runtimes/win-*/native/만 사용해야 합니다."
+          }
+
+          # 3종 아키텍처별 WebView2Loader.dll 존재 및 PE Machine 헤더 검증
+          $expectedMachines = @{
+            "win-x86"   = 0x014C
+            "win-x64"   = 0x8664
+            "win-arm64" = 0xAA64
+          }
+          foreach ($rid in $expectedMachines.Keys) {
+            $dll = "stage\GH-Status\runtimes\$rid\native\WebView2Loader.dll"
+            if (-not (Test-Path $dll)) { throw "누락된 로더: $dll" }
+            $bytes = [System.IO.File]::ReadAllBytes($dll)
+            $peOff = [BitConverter]::ToInt32($bytes, 0x3C)
+            $machine = [BitConverter]::ToUInt16($bytes, $peOff + 4)
+            if ($machine -ne $expectedMachines[$rid]) {
+              throw "$dll PE Machine 불일치: 0x$($machine.ToString('X4')) (기대: 0x$($expectedMachines[$rid].ToString('X4')))"
+            }
+          }
+
+          # GHStatus.exe가 AnyCPU + Prefer32Bit=false (ILONLY=1, 32BITREQUIRED=0, 32BITPREFERRED=0)인지 검증
+          $exe = "stage\GH-Status\GHStatus.exe"
+          $exeBytes = [System.IO.File]::ReadAllBytes($exe)
+          $peOff = [BitConverter]::ToInt32($exeBytes, 0x3C)
+          $optOff = $peOff + 24
+          $magic = [BitConverter]::ToUInt16($exeBytes, $optOff)
+          $clrDirOff = $optOff + $(if ($magic -eq 0x010B) { 208 } else { 224 })
+          $clrRva = [BitConverter]::ToUInt32($exeBytes, $clrDirOff)
+          $numSec = [BitConverter]::ToUInt16($exeBytes, $peOff + 6)
+          $optSize = [BitConverter]::ToUInt16($exeBytes, $peOff + 20)
+          $secOff = $optOff + $optSize
+          $corFlags = $null
+          for ($i = 0; $i -lt $numSec; $i++) {
+            $s = $secOff + $i * 40
+            $vsize = [BitConverter]::ToUInt32($exeBytes, $s + 8)
+            $va = [BitConverter]::ToUInt32($exeBytes, $s + 12)
+            $rsize = [BitConverter]::ToUInt32($exeBytes, $s + 16)
+            $roff = [BitConverter]::ToUInt32($exeBytes, $s + 20)
+            if ($clrRva -ge $va -and $clrRva -lt ($va + [Math]::Max($vsize, $rsize))) {
+              $corFlags = [BitConverter]::ToUInt32($exeBytes, $roff + ($clrRva - $va) + 16)
+              break
+            }
+          }
+          if ($null -eq $corFlags -or ($corFlags -band 0x1) -eq 0 -or ($corFlags -band 0x2) -ne 0 -or ($corFlags -band 0x20000) -ne 0) {
+            throw "GHStatus.exe CORFlags가 AnyCPU(64비트 우선)가 아닙니다: 0x$($corFlags.ToString('X8'))"
+          }
+          $fileVer = (Get-Item $exe).VersionInfo.FileVersion
+          Write-Host "Verified GHStatus.exe v$fileVer CORFlags=0x$($corFlags.ToString('X8'))"
+          if (-not $fileVer.StartsWith($version.Split('-')[0])) {
+            throw "GHStatus.exe FileVersion($fileVer)이 VERSION($version)과 다릅니다"
+          }
+
+          Compress-Archive -Path stage\GH-Status -DestinationPath GH-Status-windows.zip -Force
       - uses: actions/upload-artifact@v4
         with:
-          name: GHStatus-windows
-          path: |
-            out
-            !out/*.pdb
-            !out/*.xml
-      - run: Get-ChildItem out -Recurse -File | Select-Object -ExpandProperty FullName
-      - name: Open with sample data
+          name: GH-Status-windows-zip
+          path: GH-Status-windows.zip
+      - name: Smoke test extracted GH-Status-windows.zip
         run: |
+          $smoke = Join-Path $env:RUNNER_TEMP "ghstatus-zip-smoke"
+          Remove-Item -Recurse -Force $smoke -ErrorAction SilentlyContinue
+          Expand-Archive -Path GH-Status-windows.zip -DestinationPath $smoke -Force
+          $exe = Join-Path $smoke "GH-Status\GHStatus.exe"
+          if (-not (Test-Path $exe)) { throw "압축 해제된 zip에 GHStatus.exe가 없습니다: $exe" }
+          if (Test-Path (Join-Path $smoke "GH-Status\WebView2Loader.dll")) { throw "압축 해제된 zip 루트에 WebView2Loader.dll이 있습니다" }
+
           mkdir fake, shots | Out-Null
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:fake\gh.exe tests\FakeGh.cs
           $env:FAKE_GH_DATA = "$PWD\tests\data"
           $env:PATH = "$PWD\fake;$env:PATH"
           foreach ($kind in "pr", "mile", "proj", "deploy", "codex", "action", "prefs") {
-            $app = Start-Process out\GHStatus.exe -ArgumentList "--capture", "$PWD\shots\$kind.png", "acme", $kind -PassThru
+            $app = Start-Process $exe -ArgumentList "--capture", "$PWD\shots\$kind.png", "acme", $kind -PassThru
             if (-not $app.WaitForExit(60000)) { $app.Kill(); throw "$kind 화면이 60초 안에 뜨지 않았습니다" }
-            if ($app.ExitCode -ne 0) { throw "$kind 종료 코드 $($app.ExitCode)" }
+            if ($app.ExitCode -ne 0) {
+              $errFile = "$PWD\shots\$kind.png.err.txt"
+              if (Test-Path $errFile) { Write-Host "ERROR($kind): $(Get-Content $errFile -Raw)" }
+              throw "$kind 종료 코드 $($app.ExitCode)"
+            }
             $text = Get-Content "shots\$kind.png.txt" -Raw -Encoding UTF8
             Write-Host "--- $kind`n$text"
             if ([int]($text -split "`n")[0] -ne 0) { throw "$kind 화면이 창을 넘칩니다" }
@@ -52,19 +127,26 @@ jobs:
           if-no-files-found: ignore
   release:
     needs: windows
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: GHStatus-windows
-          path: GH-Status
+          name: GH-Status-windows-zip
       - name: Put on the release page
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          zip -qr GH-Status-windows.zip GH-Status
-          gh release view v1.0 >/dev/null 2>&1 || gh release create v1.0 --title "GH Status" --notes "Mac은 GH-Status.dmg, 윈도우는 GH-Status-windows.zip을 받으세요. main이 바뀌면 파일도 새로 바뀝니다." || true
-          gh release upload v1.0 GH-Status-windows.zip --clobber
+          VERSION=$(tr -d '[:space:]' < VERSION)
+          TAG="v${VERSION}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "GH Status $TAG" --generate-notes --latest
+          fi
+          gh release upload "$TAG" GH-Status-windows.zip --clobber
+          gh release edit "$TAG" --latest

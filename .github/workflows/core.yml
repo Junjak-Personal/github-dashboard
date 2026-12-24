@@ -1,6 +1,9 @@
 name: core
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ["Core/**", "tests/*.swift", ".github/workflows/core.yml"]
   push:
     branches: [main]
     paths: ["Core/**", "tests/*.swift", ".github/workflows/core.yml"]
@@ -20,5 +23,5 @@ jobs:
       - name: Test
         run: |
           swift --version
-          swiftc Core/Codex.swift Core/Config.swift Core/GitHub.swift Core/Links.swift Core/Tags.swift Core/Tag.swift Core/WidgetStatus.swift tests/*.swift -o "$RUNNER_TEMP/core-test"
+          swiftc Core/Codex.swift Core/Config.swift Core/GitHub.swift Core/Links.swift Core/SnapshotCache.swift Core/Tags.swift Core/Tag.swift Core/WidgetStatus.swift tests/*.swift -o "$RUNNER_TEMP/core-test"
           "$RUNNER_TEMP/core-test"

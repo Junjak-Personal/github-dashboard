@@ -29,6 +29,10 @@ SHARED_CORE = {
     "Core/WidgetStatus.swift",
 }
 
+with open("VERSION", encoding="utf-8") as vf:
+    VERSION = vf.read().strip()
+assert VERSION, "VERSION file is empty"
+
 sources = {"app": [], "widget": [], "phone": [], "phone_widget": []}
 refs = []
 swift_files = sorted(
@@ -112,24 +116,29 @@ ios_embed, ios_depends = embed_extension(phone_widget_file, phone_widget, "GHSta
 
 project_config = config(dict(
     SDKROOT="macosx", MACOSX_DEPLOYMENT_TARGET="14.0", SWIFT_VERSION="5.0",
+    MARKETING_VERSION='"%s"' % VERSION,
     CODE_SIGN_STYLE="Manual", CODE_SIGN_IDENTITY='"-"', CLANG_ENABLE_MODULES="YES", GENERATE_INFOPLIST_FILE="NO"))
 app_config = config(dict(
     PRODUCT_NAME='"GH Status"', PRODUCT_MODULE_NAME="GHStatus", PRODUCT_BUNDLE_IDENTIFIER="dev.junjak.ghstatus",
+    MARKETING_VERSION='"%s"' % VERSION,
     INFOPLIST_FILE="App/Info.plist", CODE_SIGN_ENTITLEMENTS="App/App.entitlements",
     LD_RUNPATH_SEARCH_PATHS='"@executable_path/../Frameworks"'))
 widget_config = config(dict(
     PRODUCT_NAME="GHStatusWidget", PRODUCT_BUNDLE_IDENTIFIER="dev.junjak.ghstatus.widget",
+    MARKETING_VERSION='"%s"' % VERSION,
     INFOPLIST_FILE="Widget/Info.plist", CODE_SIGN_ENTITLEMENTS="Widget/Widget.entitlements",
     SKIP_INSTALL="YES", APPLICATION_EXTENSION_API_ONLY="YES",
     LD_RUNPATH_SEARCH_PATHS='"@executable_path/../Frameworks @executable_path/../../../../Frameworks"'))
 phone_config = config(dict(
     PRODUCT_NAME='"GH Status Phone"', PRODUCT_MODULE_NAME="GHStatusPhone", PRODUCT_BUNDLE_IDENTIFIER="dev.junjak.ghstatus.phone",
+    MARKETING_VERSION='"%s"' % VERSION,
     SDKROOT="iphoneos", IPHONEOS_DEPLOYMENT_TARGET="17.0", TARGETED_DEVICE_FAMILY='"1,2"',
     CODE_SIGN_STYLE="Automatic", CODE_SIGN_IDENTITY='"Apple Development"',
     INFOPLIST_FILE="Phone/Info.plist", CODE_SIGN_ENTITLEMENTS="Phone/Phone.entitlements",
     LD_RUNPATH_SEARCH_PATHS='"@executable_path/Frameworks"'))
 phone_widget_config = config(dict(
     PRODUCT_NAME="GHStatusPhoneWidget", PRODUCT_BUNDLE_IDENTIFIER="dev.junjak.ghstatus.phone.widget",
+    MARKETING_VERSION='"%s"' % VERSION,
     SDKROOT="iphoneos", IPHONEOS_DEPLOYMENT_TARGET="17.0", TARGETED_DEVICE_FAMILY='"1,2"',
     CODE_SIGN_STYLE="Automatic", CODE_SIGN_IDENTITY='"Apple Development"',
     INFOPLIST_FILE="PhoneWidget/Info.plist", CODE_SIGN_ENTITLEMENTS="PhoneWidget/PhoneWidget.entitlements",

@@ -18,7 +18,7 @@ button{cursor:pointer}
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 h1{font-size:26px;line-height:1.15;margin:0;font-weight:700;flex:1 1 130px}
 header{margin-bottom:12px}
-.when{color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums}
+.when{color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums}.when.stale{color:light-dark(#92400e,#e3c168);font-weight:600}
 .btn:disabled{opacity:.55;cursor:default}
 .ic{width:1em;height:1em;flex:none;display:inline-block;vertical-align:-.14em;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .ic.fill{fill:currentColor}
@@ -287,9 +287,49 @@ h2{font-size:16px;margin:10px 0 6px}
 let ORG = "", ME = "";
 let EVERY = 5 * 6e4;
 const DAY = 864e5, CAP = 300;
+const CACHE_V = 1, HARD_TTL = DAY, TAB_TTL = 2 * 36e5, SHORT_CURSOR_TTL = 30 * 6e4, MAX_CACHE_BYTES = 15e5;
+const CACHE_KEYS = ["pr-live", "codex-live", "pr-repos", "flows", "asked", "issue-live", "run-live", "mile-live", "board-live", "deploy-live"];
+const HEAVY_KEYS = new Set(["board-live", "issue-live", "run-live", "mile-live", "deploy-live"]);
 const $ = id => document.getElementById(id);
 const read = (s, k) => { try { return JSON.parse(s.getItem(k)); } catch { return null; } };
 const save = (s, k, v) => { try { s.setItem(k, JSON.stringify(v)); } catch {} };
+/* 공통 캐시 Envelope: v·org·me·savedAt·fullAt·cursorAt를 검증하고 불일치하거나 TTL을 넘기면 즉시 폐기한다 */
+function readEnvelope(key, ttl = HARD_TTL, { acceptAnyMe = false } = {}) {
+  const env = read(localStorage, key);
+  const now = Date.now();
+  const ok = !!env && typeof env === "object"
+    && env.v === CACHE_V
+    && typeof env.org === "string" && env.org === ORG && ORG.length > 0
+    && typeof env.me === "string" && env.me.length > 0
+    && (acceptAnyMe || !ME || env.me === ME)
+    && typeof env.savedAt === "number" && Number.isFinite(env.savedAt)
+    && env.savedAt <= now + 6e4 && now - env.savedAt <= ttl;
+  if (!ok) {
+    if (localStorage.getItem(key) !== null) try { localStorage.removeItem(key); } catch {}
+    return null;
+  }
+  return env;
+}
+function saveEnvelope(key, data, { fullAt = null, cursorAt = null } = {}) {
+  if (!ORG || !ME) return false;
+  const env = { v: CACHE_V, org: ORG, me: ME, savedAt: Date.now(), fullAt, cursorAt, data };
+  let raw;
+  try { raw = JSON.stringify(env); } catch { return false; }
+  if (HEAVY_KEYS.has(key) && raw.length > MAX_CACHE_BYTES) {
+    try { localStorage.removeItem(key); } catch {}
+    return false;
+  }
+  try {
+    localStorage.setItem(key, raw);
+    return true;
+  } catch {
+    for (const k of HEAVY_KEYS) if (k !== key) try { localStorage.removeItem(k); } catch {}
+    try { localStorage.setItem(key, raw); return true; } catch {
+      if (HEAVY_KEYS.has(key)) try { localStorage.removeItem(key); } catch {}
+      return false;
+    }
+  }
+}
 /* Mac 앱(App/Screen.swift), 윈도우 앱(Windows/Program.cs)과 주고받는 통로. gh 실행, 메뉴 막대나 트레이 표시, 알림, 창 고정만 맡긴다 */
 const mac = window.webkit?.messageHandlers?.host;
 /* Mac 앱을 처음 켰을 때: 전에 쓰던 화면의 설정과 저장소 순서를 가져온다 */
@@ -297,7 +337,7 @@ if (window.fromOld?.settings && !read(localStorage, "settings")) { save(localSto
 const host = (() => {
   const view = mac || window.chrome?.webview, wait = new Map(); let id = 0;
   const hear = m => {
-    if (m.op === "tick") tick(); else if (m.op === "refresh") load(); else if (m.op === "prefs") prefs();
+    if (m.op === "tick") tick(); else if (m.op === "refresh") load({ manual: true }); else if (m.op === "prefs") prefs();
     else { wait.get(m.id)?.(m); wait.delete(m.id); }
   };
   if (mac) window.fromApp = hear; else view?.addEventListener("message", e => hear(e.data));
@@ -323,8 +363,14 @@ const TABS = {
   deploy: [["all", "전체", () => true], ["run", "배포 중", p => p.state !== "completed"], ["fail", "마지막 배포 실패", p => p.bad], ["today", "24시간 안에 배포", p => days(p.start || p.created) < 1]],
   codex: [["now", "도는 중"], ["reply", "댓글 필요"], ["todo", "처리 필요"], ["wait", "재리뷰 대기"], ["clean", "지적 없음"], ["none", "리뷰 전"]],
 };
-/* 마지막 Codex 리뷰에 지적이 없고 초록 판정인지 */
-const isClean = r => !!r && r.level === "🟢" && !r.found.length && !r.left;
+/* 마지막 Codex 리뷰에 지적이 없고 초록 판정인지 (메타 전용 캐시에서도 동작한다) */
+const severityCounts = found => {
+  const c = {};
+  for (const f of found || []) c[f.level] = (c[f.level] || 0) + 1;
+  return c;
+};
+const countsTotal = r => r?.found ? r.found.length : Object.values(r?.counts || {}).reduce((a, b) => a + b, 0);
+const isClean = r => !!r && r.level === "🟢" && !countsTotal(r) && !r.left;
 /* 마지막 Codex 리뷰에 지적이 있는데 그 뒤로 작성자가 댓글을 달지 않았다. 수정 커밋만 올린 것도 포함한다 */
 const silent = c => !!c?.review && !c.replied && !isClean(c.review);
 const tabsOf = () => st.kind === "proj" ? board.cols.map(c => [c, c]) : TABS[st.kind];
@@ -332,11 +378,57 @@ const KINDS = Object.keys(TABS), RUN_REPOS = 20;
 const st = Object.assign({ kind: "pr", tabs: { pr: "review", issue: "mine", codex: "todo" }, watch: [], repos: [], order: [], sort: "new", draft: false, pin: false },
   read(localStorage, "pr-view"), { q: "", who: "" }, read(sessionStorage, "pr-filter"));
 st.tabs = { mile: "all", deploy: "all", action: "run", codex: "todo", ...st.tabs };
-let prs = null, issues = null, runs = null, names = read(localStorage, "pr-repos") || [];
-let deploys = read(localStorage, "deploy-live"), flows = read(localStorage, "flows") || {}, asked = read(localStorage, "asked") || {}, reviewed = new Set();
-let miles = read(localStorage, "mile-live"), board = read(localStorage, "board-live");
-let codex = read(localStorage, "codex-live") || {};
-let busy = false, again = false, live = false, shown = "";
+let prs = null, issues = null, runs = null, names = [], namesSavedAt = 0;
+let deploys = null, flows = {}, asked = {}, reviewed = new Set();
+let miles = null, board = null;
+let codex = {};
+let busy = false, again = false, live = false, syncErr = false, shown = "";
+
+function clearSessionData({ clearWatch = false } = {}) {
+  for (const k of CACHE_KEYS) try { localStorage.removeItem(k); } catch {}
+  try { sessionStorage.removeItem("pr-filter"); } catch {}
+  delete st.proj; st.q = ""; st.who = "";
+  if (clearWatch) { st.watch = []; st.repos = []; st.order = []; }
+  prs = issues = runs = miles = board = deploys = seen = null;
+  flows = {}; asked = {}; names = []; namesSavedAt = 0; codex = {};
+  live = false; syncErr = false;
+  keep();
+  host.post({ op: "clearWidget" });
+  host.post({ op: "tray", what: cfg.count === "reply" ? "댓글 필요한 내 PR" : "리뷰 요청", show: !!cfg.count, count: 0, items: [] });
+}
+function checkViewer(login) {
+  if (!login) return false;
+  if (ME && login !== ME) {
+    clearSessionData({ clearWatch: false });
+    ME = login;
+    return true;
+  }
+  ME = login;
+  return false;
+}
+function hydrateCaches() {
+  const prEnv = ORG ? readEnvelope("pr-live", HARD_TTL, { acceptAnyMe: true }) : null;
+  if (prEnv?.data?.prs) {
+    ME = prEnv.me;
+    prs = { ...prEnv.data, at: prEnv.cursorAt || prEnv.data.at, full: prEnv.fullAt || prEnv.data.full || prEnv.savedAt };
+  } else {
+    prs = null;
+  }
+  const codexEnv = readEnvelope("codex-live", HARD_TTL);
+  codex = codexEnv?.data && typeof codexEnv.data === "object" ? codexEnv.data : {};
+  const namesEnv = readEnvelope("pr-repos", HARD_TTL);
+  names = Array.isArray(namesEnv?.data) ? namesEnv.data : [];
+  namesSavedAt = namesEnv?.savedAt || 0;
+  const flowsEnv = readEnvelope("flows", HARD_TTL);
+  flows = flowsEnv?.data && typeof flowsEnv.data === "object" ? flowsEnv.data : {};
+  const askedEnv = readEnvelope("asked", HARD_TTL);
+  asked = askedEnv?.data && typeof askedEnv.data === "object" ? askedEnv.data : {};
+  issues = readEnvelope("issue-live", TAB_TTL)?.data || null;
+  runs = readEnvelope("run-live", TAB_TTL)?.data || null;
+  miles = readEnvelope("mile-live", TAB_TTL)?.data || null;
+  board = readEnvelope("board-live", TAB_TTL)?.data || null;
+  deploys = readEnvelope("deploy-live", TAB_TTL)?.data || null;
+}
 
 const keep = () => {
   const { q, who, ...view } = st;
@@ -564,30 +656,54 @@ function row(p) {
   if (top.childNodes.length) a.append(top);
   a.append(m);
   if (r && st.kind === "codex") {
-    a.href = c.url;
-    a.append(el("div", "verdict", r.verdict));
-    for (const f of r.found.slice(0, 3)) {
+    if (c.url) a.href = c.url;
+    if (r.verdict) a.append(el("div", "verdict", r.verdict));
+    const foundList = r.found || [];
+    for (const f of foundList.slice(0, 3)) {
       const x = el("div", "job");
       x.append(pill(["심각", "높음"].includes(f.level) ? "red" : f.level === "중간" ? "amber" : "gray", f.level), el("span", "", f.text));
       a.append(x);
     }
     const n = el("div", "m");
-    if (r.found.length > 3) n.append(el("span", "", "외 " + (r.found.length - 3) + "건"));
+    if (foundList.length > 3) n.append(el("span", "", "외 " + (foundList.length - 3) + "건"));
     if (r.left) n.append(pill("red", "앞 지적 " + r.left + "건 남음"));
-    n.append(el("span", "", "리뷰 " + ago(c.at)));
+    if (c.at) n.append(el("span", "", "리뷰 " + ago(c.at)));
     a.append(n);
   }
   if (pull && !p.bot && live && reviewed.has(p.repo)) { li.className = "has-act"; li.append(actions(p)); }
   return li;
 }
 function when() {
-  const d = cur(), ref = $("refresh"), label = busy ? "갱신 중" : "지금 갱신";
+  const d = cur(), ref = $("refresh"), elWhen = $("when"), label = busy ? "동기화 중" : "지금 갱신";
   ref.disabled = busy; ref.classList.toggle("spin", busy);
   ref.title = label; ref.setAttribute("aria-label", label);
-  $("when").title = live ? cfg.every + "분마다 자동으로 갱신합니다" : "";
-  if (!d) { $("when").textContent = busy ? "읽는 중" : "아직 읽지 않음"; return; }
+  elWhen.title = live ? cfg.every + "분마다 자동으로 갱신합니다" : "";
+  if (!d) {
+    elWhen.textContent = busy ? "동기화 중" : syncErr ? "오프라인" : "아직 읽지 않음";
+    elWhen.classList.toggle("stale", !busy && syncErr);
+    return;
+  }
   const t = new Date(d.at), two = n => String(n).padStart(2, "0");
-  $("when").textContent = "마지막 갱신 " + (t.getMonth() + 1) + "/" + t.getDate() + " " + two(t.getHours()) + ":" + two(t.getMinutes());
+  const fmt = (t.getMonth() + 1) + "/" + t.getDate() + " " + two(t.getHours()) + ":" + two(t.getMinutes());
+  const ageMin = Math.max(0, Math.floor((Date.now() - Date.parse(d.at)) / 6e4));
+  const rel = ago(d.at);
+  const stale = ageMin >= Math.max(cfg.every * 2, 15);
+  if (busy) {
+    elWhen.textContent = !live ? "캐시됨 · " + rel + " · 동기화 중" : "동기화 중";
+    elWhen.classList.remove("stale");
+  } else if (!live && syncErr) {
+    elWhen.textContent = "오프라인 캐시 · " + rel;
+    elWhen.classList.add("stale");
+  } else if (!live) {
+    elWhen.textContent = "캐시됨 · " + rel;
+    elWhen.classList.add("stale");
+  } else if (stale) {
+    elWhen.textContent = "캐시됨 · " + rel + " (" + fmt + ")";
+    elWhen.classList.add("stale");
+  } else {
+    elWhen.textContent = "마지막 갱신 " + fmt;
+    elWhen.classList.remove("stale");
+  }
 }
 function draw() {
   for (const k of KINDS) $("kind-" + k).setAttribute("aria-selected", st.kind === k);
@@ -790,7 +906,7 @@ function dragOrder(box) {
     addEventListener("pointermove", move, true); addEventListener("pointerup", end, true); addEventListener("pointercancel", end, true);
   });
 }
-$("barOrder").onclick = () => { ordering = !ordering; draw(); if (ordering && !names.length && live) loadNames().then(() => names.length && draw(), console.warn); };
+$("barOrder").onclick = () => { ordering = !ordering; draw(); if (ordering && namesStale() && live) loadNames().then(() => names.length && draw(), console.warn); };
 dragOrder($("byRepo"));
 /* ---- 설정: 이 기기에만 저장한다 ---- */
 const tabName = k => $("kind-" + k).textContent.trim();
@@ -879,11 +995,11 @@ async function put(k, v) {
   const org = k === "org" && v !== ORG;
   cfg[k] = v; save(localStorage, "settings", cfg);
   if (org) {
-    ORG = v; prs = issues = runs = miles = board = deploys = seen = null; flows = {}; asked = {}; names = []; codex = {}; st.watch = []; st.repos = []; st.order = []; live = false;
-    for (const x of ["pr-live", "issue-live", "run-live", "pr-repos", "codex-live", "mile-live", "board-live", "deploy-live", "flows", "asked"]) localStorage.removeItem(x);
+    ORG = v;
+    clearSessionData({ clearWatch: true });
   }
   wear(); if (k === "every") pace();
-  draw(); tray(); if (org) load().then(() => live && loadNames()).catch(console.error);
+  draw(); tray(); if (org) load({ manual: true }).catch(console.error);
 }
 function prefs() {
   const body = $("prefBody");
@@ -1094,6 +1210,10 @@ const old = d => !d || Date.now() - Date.parse(d.at) > EVERY;
 $("proj").onchange = e => { st.proj = +e.target.value; st.who = ""; keep(); load(); };
 for (const k of KINDS) $("kind-" + k).onclick = () => {
   st.kind = k; st.who = ""; draw();
+  if (live && k === "codex" && prs && !reading && codexNeedsDetail()) {
+    reading = true;
+    loadCodex({ hydrateDetail: true }).then(() => draw(), console.warn).finally(() => { reading = false; });
+  }
   if (live && k === "deploy" && (old(deploys) || !same(deploys.watch, st.watch))) load();
   if (live && k === "mile" && old(miles) || live && k === "proj" && (old(board) || board.error)) load();
   if (live && k === "action" && (!runs || Date.now() - Date.parse(runs.at) > EVERY || !same(runs.watch, st.watch))) load();
@@ -1103,7 +1223,13 @@ $("q").oninput = e => { st.q = e.target.value; draw(); };
 $("who").onchange = e => { st.who = e.target.value; draw(); };
 $("sort").onchange = e => { st.sort = e.target.value; draw(); if (live && st.kind === "issue") load(); };
 $("draft").onchange = e => { st.draft = e.target.checked; draw(); };
-const open = yes => { $("picker").hidden = !yes; $("pick").setAttribute("aria-expanded", yes); if (yes) { first = [...st.watch]; picker(); $("rq").focus(); } else $("pick").focus(); };
+const open = yes => {
+  $("picker").hidden = !yes; $("pick").setAttribute("aria-expanded", yes);
+  if (yes) {
+    first = [...st.watch]; picker(); $("rq").focus();
+    if (live && namesStale()) loadNames().catch(console.warn);
+  } else $("pick").focus();
+};
 $("pick").onclick = () => open($("picker").hidden);
 $("done").onclick = () => open(false);
 $("barNone").onclick = $("clear").onclick = () => choose([]);
@@ -1124,12 +1250,12 @@ const waits = n => n.reviewRequests.nodes.map(r => r.requestedReviewer).filter(r
   who: r.login || r.slug + " 팀",
   at: n.timelineItems?.nodes.findLast(e => e?.requestedReviewer && (r.login ? e.requestedReviewer.login === r.login : e.requestedReviewer.slug === r.slug))?.createdAt || n.createdAt,
 }));
-const asPR = n => ({
+const asPR = (n, login) => ({
   ...base(n), bot: n.author?.__typename === "Bot", draft: n.isDraft,
   state: n.state, branch: n.headRefName,
   codexAsk: n.timelineItems?.nodes.filter(e => TEAMS[e?.requestedReviewer?.slug]).map(e => ({ at: e.createdAt, team: e.requestedReviewer.slug })).at(-1),
   teams: n.reviewRequests.nodes.map(r => r.requestedReviewer?.slug).filter(Boolean), waits: waits(n),
-  asked: n.reviewRequests.nodes.some(r => r.requestedReviewer?.login === ME),
+  asked: n.reviewRequests.nodes.some(r => r.requestedReviewer?.login === (login || ME)),
   review: n.reviewDecision, conflict: n.mergeable === "CONFLICTING",
   ci: n.commits.nodes[0]?.commit.statusCheckRollup?.state || null,
 });
@@ -1137,31 +1263,43 @@ const asIssue = n => ({ ...base(n), to: n.assignees.nodes.map(a => a.login), lab
 
 async function gh(query, variables) {
   const r = await host.gh("graphql", JSON.stringify({ query, variables }));
-  if (r.code === 127) throw new Error("GitHub CLI(gh)를 찾지 못했습니다. 터미널에서 " + (mac ? "brew install gh" : "winget install GitHub.cli") + " 다음 gh auth login을 실행해 주세요.");
+  if (r.code === 127) {
+    const err = new Error("GitHub CLI(gh)를 찾지 못했습니다. 터미널에서 " + (mac ? "brew install gh" : "winget install GitHub.cli") + " 다음 gh auth login을 실행해 주세요.");
+    err.auth = true; throw err;
+  }
   let j = null; try { j = JSON.parse(r.stdout); } catch {}
-  if (!j?.data) throw new Error(/auth login|not logged|401/i.test(r.stderr)
-    ? "gh에 로그인되어 있지 않습니다. 터미널에서 gh auth login을 실행해 주세요."
-    : "GitHub에서 읽지 못했습니다: " + String(j?.errors?.[0]?.message || r.stderr || "코드 " + r.code).slice(0, 200));
+  if (!j?.data) {
+    const rawErr = String(j?.errors?.[0]?.message || r.stderr || "");
+    const auth = /auth login|not logged|401|bad credentials|token.*expired/i.test(rawErr);
+    const err = new Error(auth
+      ? "gh에 로그인되어 있지 않습니다. 터미널에서 gh auth login을 실행해 주세요."
+      : "GitHub에서 읽지 못했습니다: " + String(rawErr || "코드 " + r.code).slice(0, 200));
+    err.auth = auth;
+    throw err;
+  }
   return j.data;
 }
 async function search(query, q, shape, cap) {
-  const rows = new Map(); let c = null, s, login;
+  const rows = new Map(); let c = null, s, login = "";
   do {
     const d = await gh(query, { q, c });
     if (!d.search) throw new Error("GitHub 검색 결과를 읽지 못했습니다.");
-    s = d.search; login = d.viewer.login;
-    for (const n of s.nodes) if (n?.number) rows.set(n.url, shape(n));
+    s = d.search;
+    if (d.viewer?.login) login = d.viewer.login;
+    for (const n of s.nodes) if (n?.number) rows.set(n.url, shape(n, login));
     c = s.pageInfo.endCursor;
   } while (s.pageInfo.hasNextPage && rows.size < cap);
   return { total: s.issueCount, rows: [...rows.values()], login };
 }
 async function loadPRs() {
-  ME = (await gh("query{viewer{login}}", {})).viewer.login;
   const r = await search(Q_PR, "is:pr is:open archived:false org:" + ORG, asPR, 1000);
-  prs = { at: new Date().toISOString(), full: Date.now(), prs: r.rows };
-  save(localStorage, "pr-live", prs);
+  const switched = checkViewer(r.login);
+  const nowIso = new Date().toISOString(), nowMs = Date.now();
+  prs = { at: nowIso, full: nowMs, prs: r.rows };
+  saveEnvelope("pr-live", prs, { fullAt: nowMs, cursorAt: nowIso });
   draw(); tray();
   if (!r.rows.length && !(await loadNames())) throw new Error(ME + " 계정으로는 " + ORG + " 조직의 저장소가 보이지 않습니다. 조직 이름을 확인하거나 터미널에서 gh auth switch로 계정을 바꿔 주세요.");
+  return switched;
 }
 /* ---- Codex 리뷰: PR 댓글의 <!-- codex-review --> 형식. Core/Codex.swift와 같은 규칙이다 ---- */
 function parseCodex(body) {
@@ -1186,7 +1324,35 @@ function parseCodex(body) {
     commit: lines.findLast(l => l.includes("Codex 자동 리뷰 · "))?.match(/Codex 자동 리뷰 · ([0-9a-f]{7,})/)?.[1],
   };
 }
-const counts = r => ["심각", "높음", "중간", "낮음"].map(n => [n, r.found.filter(f => f.level === n).length]).filter(x => x[1]).map(x => x.join(" ")).join(" · ");
+const counts = r => {
+  if (!r) return "";
+  const map = r.found ? severityCounts(r.found) : (r.counts || {});
+  return ["심각", "높음", "중간", "낮음"].map(n => [n, map[n] || 0]).filter(x => x[1]).map(x => x.join(" ")).join(" · ");
+};
+function compactCodex(map) {
+  const out = {};
+  for (const [u, c] of Object.entries(map)) {
+    if (!c) continue;
+    const entry = { step: c.step, read: c.read };
+    if (c.at) entry.at = c.at;
+    if (c.url) entry.url = c.url;
+    if (c.pushed) entry.pushed = true;
+    if (c.replied) entry.replied = true;
+    if (c.repliedAt) entry.repliedAt = c.repliedAt;
+    if (c.review) {
+      entry.review = {
+        level: c.review.level,
+        counts: c.review.found ? severityCounts(c.review.found) : (c.review.counts || {}),
+        left: c.review.left || 0,
+      };
+      if (c.review.commit) entry.review.commit = c.review.commit;
+    }
+    out[u] = entry;
+  }
+  return out;
+}
+const saveCodex = () => saveEnvelope("codex-live", compactCodex(codex), { cursorAt: prs?.at || null });
+const codexNeedsDetail = () => !!prs && prs.prs.some(p => !p.bot && codex[p.url]?.review && codex[p.url].review.found === undefined);
 function codexState(n) {
   const notes = n.comments.nodes.filter(Boolean);
   for (let i = notes.length - 1; i >= 0; i--) {
@@ -1206,13 +1372,15 @@ async function readCodex(todo) {
     for (const n of d.nodes) if (n?.url) codex[n.url] = { ...codexState(n), read: part.find(p => p.url === n.url)?.updated };
   }
 }
-/* 댓글이 길어서 열 개씩, 마지막으로 읽은 뒤 바뀐 PR만 읽는다 */
-async function loadCodex() {
+/* 댓글이 길어서 열 개씩, 마지막으로 읽은 뒤 바뀐 PR만 읽는다. 디스크에는 메타만 저장하고 asked는 열린 PR 기준으로 프루닝한다 */
+async function loadCodex({ hydrateDetail = st.kind === "codex" } = {}) {
   const open = new Set(prs.prs.map(p => p.url));
   codex = Object.fromEntries(Object.entries(codex).filter(([u]) => open.has(u)));
-  const todo = prs.prs.filter(p => !p.bot && codex[p.url]?.read !== p.updated);
+  asked = Object.fromEntries(Object.entries(asked).filter(([u]) => open.has(u)));
+  saveEnvelope("asked", asked);
+  const todo = prs.prs.filter(p => !p.bot && (codex[p.url]?.read !== p.updated || (hydrateDetail && codex[p.url]?.review && codex[p.url].review.found === undefined)));
   await readCodex(todo);
-  save(localStorage, "codex-live", codex);
+  saveCodex();
 }
 /* Actions는 저장소마다 따로 물어야 한다: 고른 저장소가 없으면 최근 푸시된 저장소만 읽는다 */
 const asRun = r => ({ id: r.id, num: r.run_number, flow: r.name, title: r.display_title, url: r.html_url, who: r.triggering_actor?.login || r.actor?.login || "ghost", branch: r.head_branch, wid: r.workflow_id, state: r.status, end: r.conclusion, created: r.created_at, start: r.run_started_at, updated: r.updated_at });
@@ -1226,7 +1394,7 @@ async function loadJobs(rows) {
 /* only: 돌고 있는 저장소만 1분마다 다시 읽을 때 */
 async function loadRuns(only) {
   const watch = [...st.watch];
-  if (!watch.length && !only) await loadNames();
+  if (!watch.length && !only && namesStale()) await loadNames();
   const list = (only || (watch.length ? watch : names.slice(0, RUN_REPOS))).filter(n => /^[\w.-]+$/.test(n));
   const rows = []; let failed = 0, next = 0;
   await Promise.all(Array.from({ length: 5 }, async () => {
@@ -1249,10 +1417,10 @@ async function loadRuns(only) {
     const got = new Set(rows.map(p => p.repo));
     runs = { ...runs, rows: [...runs.rows.filter(p => !got.has(p.repo)), ...rows] };
   } else runs = { at: new Date().toISOString(), watch, repos: list.length, failed, rows };
-  save(localStorage, "run-live", runs);
+  saveEnvelope("run-live", runs, { fullAt: Date.now(), cursorAt: runs.at });
 }
 async function loadIssues() {
-  const repos = [...scope()], sort = st.sort, groups = [];
+  const reqMe = ME, repos = [...scope()], sort = st.sort, groups = [];
   const whole = names.length && names.every(n => repos.includes(n)); // 전부 골랐으면 조직 전체로 한 번에 읽는다
   if (!whole) for (let i = 0; i < repos.length; i += 5) groups.push(repos.slice(i, i + 5).map(n => "repo:" + ORG + "/" + n).join(" "));
   if (!groups.length) groups.push("org:" + ORG);
@@ -1265,8 +1433,9 @@ async function loadIssues() {
     }
     views[id] = v;
   }));
+  if (reqMe && ME !== reqMe) return;
   issues = { at: new Date().toISOString(), repos, sort, views };
-  save(localStorage, "issue-live", issues);
+  saveEnvelope("issue-live", issues, { fullAt: Date.now(), cursorAt: issues.at });
 }
 /* ---- 마일스톤과 프로젝트 ---- */
 const Q_MILES = `query($o:String!,$c:String){organization(login:$o){repositories(first:50,after:$c,isArchived:false,orderBy:{field:PUSHED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{name milestones(first:100,states:OPEN){nodes{number title url dueOn createdAt updatedAt open:issues(states:OPEN){totalCount} closed:issues(states:CLOSED){totalCount} pulls:pullRequests(states:OPEN){totalCount}}}}}}}`;
@@ -1298,7 +1467,7 @@ async function recheck(p, team) {
   else {
     $("err").hidden = true;
     asked[p.url] = { at: new Date().toISOString(), team }; p.teams = [...new Set([...(p.teams || []), team])];
-    save(localStorage, "asked", asked); setTimeout(follow, 6000);
+    saveEnvelope("asked", asked); setTimeout(follow, 6000);
   }
   draw();
 }
@@ -1335,24 +1504,29 @@ async function follow() {
         phase[p.url] = { at: q.at, state, start: r?.start };
       }
     }
-    save(localStorage, "codex-live", codex);
+    saveCodex();
   } catch (e) { console.warn(e); } // 다음 차례에 다시 본다
   following = false;
   draw(); if (!busy && !reading) news();
 }
-/* 1분마다: 그사이 바뀐 PR만 다시 읽어 합친다. 전체는 5분마다 새로 읽는다 */
-async function recent() {
-  if (!live || busy || following || document.hidden && !cfg.tell.length || !prs) return;
+/* 1분마다(또는 단기 재시작 시): 그사이 바뀐 PR만 다시 읽어 합친다. 전체는 설정 주기마다 새로 읽는다 */
+async function recent({ force = false } = {}) {
+  if (!prs || (!force && (!live || busy || following || document.hidden && !cfg.tell.length))) return false;
   const from = new Date(Date.parse(prs.at) - 12e4).toISOString().slice(0, 19) + "Z", at = new Date().toISOString();
   const r = await search(Q_PR, "is:pr archived:false org:" + ORG + " updated:>=" + from, asPR, 300);
-  if (busy) return;
+  if (!force && busy) return false;
+  if (checkViewer(r.login)) {
+    // gh auth switch 감지: 기존 캐시·위젯을 이미 비웠으므로 즉시 풀로드로 전환한다
+    return "switched";
+  }
   const got = new Set(r.rows.map(p => p.url));
   prs = { ...prs, at, prs: [...prs.prs.filter(p => !got.has(p.url)), ...r.rows.filter(p => p.state === "OPEN")] };
-  save(localStorage, "pr-live", prs);
+  saveEnvelope("pr-live", prs, { fullAt: prs.full || Date.now(), cursorAt: at });
   await loadCodex();
   draw(); tray(); news();
+  return true;
 }
-setInterval(() => follow(), 15e3); setInterval(() => recent().catch(console.warn), 6e4);
+setInterval(() => follow(), 15e3); setInterval(() => recent().then(res => res === "switched" && load()).catch(e => { if (e?.auth) { clearSessionData({ clearWatch: false }); syncErr = true; $("errText").textContent = e.message; $("err").hidden = false; draw(); } else console.warn(e); }), 6e4);
 function actions(p) {
   const box = el("div", "act"), lbl = el("span", "act-lbl");
   lbl.append(ic("reset"), codex[p.url]?.review ? "Codex 재리뷰" : "Codex 리뷰");
@@ -1373,7 +1547,7 @@ async function each(list, work) {
   return failed;
 }
 async function loadDeploys() {
-  if (!names.length) await loadNames();
+  if (namesStale()) await loadNames();
   const repos = (st.watch.length ? st.watch : names).filter(n => /^[\w.-]+$/.test(n)), jobs = [], rows = [];
   // 워크플로 목록은 잘 안 바뀌어서 하루에 한 번만 읽는다
   if (!flows.at || Date.now() - Date.parse(flows.at) > DAY) flows = { at: new Date().toISOString(), map: {} };
@@ -1382,7 +1556,7 @@ async function loadDeploys() {
     if (got) flows.map[repo] = got.filter(w => w.state === "active" && /deploy|rollback|배포/i.test(w.path + " " + w.name) && !/storybook|erd/i.test(w.path)).map(w => ({ id: w.id, name: w.name }));
     return got;
   });
-  save(localStorage, "flows", flows);
+  saveEnvelope("flows", flows, { fullAt: Date.now() });
   for (const repo of repos) for (const w of flows.map[repo] || []) if (Number.isSafeInteger(w.id)) jobs.push({ repo, w });
   failed += await each(jobs, async ({ repo, w }) => {
     const got = await getRuns("repos/" + ORG + "/" + repo + "/actions/workflows/" + w.id + "/runs?per_page=10");
@@ -1392,10 +1566,10 @@ async function loadDeploys() {
   });
   if (repos.length && !rows.length && failed) throw new Error("배포 기록을 읽지 못했습니다. gh 계정에 저장소 읽기 권한이 있는지 확인해 주세요.");
   deploys = { at: new Date().toISOString(), watch: [...st.watch], rows, failed };
-  save(localStorage, "deploy-live", deploys);
+  saveEnvelope("deploy-live", deploys, { fullAt: Date.now(), cursorAt: deploys.at });
 }
 async function loadMiles() {
-  const rows = []; let c = null, page;
+  const reqMe = ME, rows = []; let c = null, page;
   const mine = search(Q_MINE, "is:issue is:open archived:false org:" + ORG + " assignee:" + ME, n => n.milestone?.url, 1000);
   do {
     page = (await gh(Q_MILES, { o: ORG, c })).organization?.repositories;
@@ -1407,9 +1581,10 @@ async function loadMiles() {
     c = page.pageInfo.endCursor;
   } while (page.pageInfo.hasNextPage);
   const own = (await mine).rows;
+  if (reqMe && ME !== reqMe) return;
   for (const m of rows) m.mine = own.filter(u => u === m.url).length;
   miles = { at: new Date().toISOString(), rows };
-  save(localStorage, "mile-live", miles);
+  saveEnvelope("mile-live", miles, { fullAt: Date.now(), cursorAt: miles.at });
 }
 /* 프로젝트는 gh 토큰에 read:project 권한이 따로 있어야 읽힌다. 못 읽어도 다른 탭은 그대로 쓴다 */
 async function loadBoard() {
@@ -1439,7 +1614,7 @@ async function loadBoard() {
       cols.push(...field, ...new Set(rows.map(r => r.status).filter(s => !field.includes(s))));
     }
     board = { at, list: list.map(x => ({ number: x.number, title: x.title, n: x.items.totalCount })), cols, rows, cut: !!p && rows.length >= 2000 };
-    save(localStorage, "board-live", board);
+    saveEnvelope("board-live", board, { fullAt: Date.now(), cursorAt: at });
   } catch (e) {
     const scope = /scope/i.test(e.message);
     board = { at, list: board?.list || [], cols: [], rows: [], error: scope ? "프로젝트를 읽으려면 gh에 권한을 더해야 합니다. 터미널에서 gh auth refresh -s read:project 를 실행한 뒤 지금 갱신을 눌러 주세요." : "프로젝트를 읽지 못했습니다. " + e.message };
@@ -1473,6 +1648,7 @@ function mileRows(rows) {
   }
   return out;
 }
+const namesStale = () => !names.length || !namesSavedAt || Date.now() - namesSavedAt > HARD_TTL;
 async function loadNames() {
   const all = []; let c = null, r;
   do {
@@ -1480,20 +1656,43 @@ async function loadNames() {
     if (!r) return false;
     all.push(...r.nodes.map(n => n.name)); c = r.pageInfo.endCursor;
   } while (r.pageInfo.hasNextPage);
-  names = all; save(localStorage, "pr-repos", names);
+  names = all; namesSavedAt = Date.now();
+  saveEnvelope("pr-repos", names, { fullAt: namesSavedAt });
   if (!$("picker").hidden) picker();
   return all.length > 0;
 }
+function loadActiveTab() {
+  if (st.kind === "issue") return loadIssues();
+  if (st.kind === "action") return loadRuns();
+  if (st.kind === "deploy") return loadDeploys();
+  if (st.kind === "mile") return loadMiles();
+  if (st.kind === "proj") return loadBoard();
+  return null;
+}
 let reading = false;
-async function load() {
+async function load({ manual = false } = {}) {
   if (!host.on || !ORG) return;
   if (busy) { again = true; return; }
   busy = true; when();
   try {
-    await Promise.all([loadPRs(), st.kind === "issue" && loadIssues(), st.kind === "action" && loadRuns(), st.kind === "deploy" && loadDeploys(), st.kind === "mile" && loadMiles(), st.kind === "proj" && loadBoard()]);
-    live = true; $("err").hidden = true;
+    if (!ME) {
+      // 최초 실행 등 ME가 아직 없으면 PR 조회로 viewer.login을 먼저 확정한 뒤 현재 탭을 읽는다
+      await loadPRs();
+      const tabJob = loadActiveTab();
+      if (tabJob) await tabJob;
+    } else {
+      const [switched] = await Promise.all([loadPRs(), loadActiveTab()]);
+      if (switched) {
+        const tabJob = loadActiveTab();
+        if (tabJob) await tabJob;
+      }
+    }
+    if (manual) loadNames().catch(console.warn);
+    live = true; syncErr = false; $("err").hidden = true;
   } catch (e) {
-    live = false; $("errText").textContent = e.message; $("err").hidden = false;
+    live = false; syncErr = true;
+    if (e.auth) clearSessionData({ clearWatch: false });
+    $("errText").textContent = e.message; $("err").hidden = false;
   }
   busy = false; draw(); tray();
   // 댓글이 길어 가장 늦으므로 나머지를 먼저 보이고 이어서 읽는다. 실패해도 다른 목록은 그대로 쓴다
@@ -1505,14 +1704,40 @@ async function load() {
   if (!again && !capturePrefs) host.post({ op: "loaded" });
   if (again) { again = false; load(); }
 }
+/* 단기 재시작 최적화: fullAt이 EVERY 이내이고 cursorAt이 30분 이내면 풀로드 대신 recent() 1회로 경량 복구한다 */
+async function coldSync() {
+  if (!host.on || !ORG) return;
+  busy = true; when();
+  let switched = false;
+  try {
+    const res = await recent({ force: true });
+    if (res === "switched") {
+      switched = true;
+    } else {
+      if (st.kind !== "pr" && st.kind !== "codex" && (!cur() || old(cur()))) {
+        const tabJob = loadActiveTab();
+        if (tabJob) await tabJob;
+      }
+      live = true; syncErr = false; $("err").hidden = true;
+      news();
+    }
+  } catch (e) {
+    live = false; syncErr = true;
+    if (e.auth) clearSessionData({ clearWatch: false });
+    $("errText").textContent = e.message; $("err").hidden = false;
+  }
+  busy = false; draw(); tray();
+  if (switched) return load();
+  if (!capturePrefs) host.post({ op: "loaded" });
+}
 function tray() {
-  if (!prs) return;
+  if (!prs || !ME) return;
   const { what, list } = badge();
   host.post({ op: "tray", what, show: !!cfg.count, count: list.length, items: list.slice(0, 10).map(p => ({ text: (p.repo + " #" + p.num + "  " + p.title).slice(0, 70), url: p.url })) });
   widgetSnapshot();
 }
 function widgetSnapshot() {
-  if (!mac || !prs) return;
+  if (!mac || !prs || !ME) return;
   const shown = prs.prs.filter(p => watched(p.repo)).sort((a, b) => b.updated.localeCompare(a.updated));
   const tagsOf = p => {
     const t = [], c = !p.bot ? codex[p.url] : null, r = c?.review;
@@ -1552,12 +1777,12 @@ function tick() {
   when();
   if (busy || !ORG) return;
   if (!prs || Date.now() - (prs.full || 0) > EVERY - 5e3) return load();
-  if (document.hidden && cfg.tell.length && Date.now() - Date.parse(prs.at) > 7e4) return recent().catch(console.warn);
+  if (document.hidden && cfg.tell.length && Date.now() - Date.parse(prs.at) > 7e4) return recent().then(res => res === "switched" && load()).catch(console.warn);
   if (!live || !runs || st.kind !== "action") return;
   const going = [...new Set(runs.rows.filter(p => p.state !== "completed" && watched(p.repo)).map(p => p.repo))];
   if (going.length) loadRuns(going).then(() => { if (st.kind === "action") draw(); tray(); }, console.error);
 }
-$("refresh").onclick = () => ORG ? load() : prefs();
+$("refresh").onclick = () => ORG ? load({ manual: true }) : prefs();
 const pin = () => { $("pin").setAttribute("aria-pressed", st.pin); host.post({ op: "pin", on: st.pin }); };
 $("pin").onclick = () => { st.pin = !st.pin; keep(); pin(); };
 
@@ -1566,14 +1791,14 @@ const capturePrefs = ask.get("kind") === "prefs";
 ORG = [ask.get("org"), cfg.org].find(x => OK_ORG.test(x || "")) || "";
 if (cfg.start) st.kind = cfg.start;
 if (KINDS.includes(ask.get("kind"))) st.kind = ask.get("kind");
-prs = read(localStorage, "pr-live"); issues = read(localStorage, "issue-live"); runs = read(localStorage, "run-live");
-wear(); pin(); draw(); tray();
+wear(); pin(); hydrateCaches(); draw(); tray();
 if (capturePrefs) {
   prefs();
-  Promise.all([ORG ? load().then(() => live && loadNames()).catch(console.error) : Promise.resolve(), orgPromise || Promise.resolve()])
+  Promise.all([ORG ? load().catch(console.error) : Promise.resolve(), orgPromise || Promise.resolve()])
     .finally(() => host.post({ op: "loaded" }));
 } else if (ORG) {
-  load().then(() => live && loadNames()).catch(console.error);
+  const canIncremental = !!prs && !!ME && Date.now() - (prs.full || 0) < EVERY && Date.now() - Date.parse(prs.at) < SHORT_CURSOR_TTL;
+  (canIncremental ? coldSync() : load()).catch(console.error);
 } else {
   prefs();
 }

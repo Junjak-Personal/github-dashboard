@@ -34,6 +34,13 @@ final class PopoverModel: ObservableObject {
         }
     }
 
+    func clear() {
+        status = .empty
+        hasData = false
+        refreshing = false
+        selectedGroupId = "review"
+    }
+
     func syncLoginState() {
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
@@ -85,7 +92,7 @@ struct PopoverView: View {
                 }
                 HStack(spacing: 6) {
                     if model.hasData {
-                        Text(model.status.at, format: .dateTime.hour().minute())
+                        Text(WidgetStatus.timestampText(model.status.at))
                             .font(.caption)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)

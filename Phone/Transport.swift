@@ -28,6 +28,10 @@ enum Token {
 
     static func clear() {
         SecItemDelete(base as CFDictionary)
+        _ = SnapshotCache.clear()
+        UserDefaults.standard.removeObject(forKey: "names")
+        UserDefaults.standard.removeObject(forKey: "namesAt")
+        _ = WidgetStatus.clear()
     }
 }
 
