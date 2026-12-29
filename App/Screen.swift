@@ -96,6 +96,15 @@ final class Screen: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
             answer(m) { await Gh.run(m["path"] as? String ?? "", input: m["input"] as? String) }
         case "orgs":
             answer(m) { await Gh.orgs() }
+        case "probeServices":
+            let id = m["id"] as? Int ?? 0
+            let urls = m["urls"] as? [String] ?? []
+            Task { @MainActor in
+                let results = await ServiceProbe.probeMany(urls)
+                send(["op": "services", "id": id, "results": results])
+            }
+        case "openService":
+            if let url = m["url"] as? String { ServiceProbe.open(url) }
         case "review":
             answer(m) {
                 await Gh.review(m["repo"] as? String ?? "", m["num"] as? Int ?? 0, team: m["team"] as? String ?? "", assigned: m["must"] as? Bool ?? true)

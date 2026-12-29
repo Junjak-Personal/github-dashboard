@@ -62,6 +62,7 @@ jobs:
           check action "실행 중"
           check proj "로그인 고치기"
           check deploy "운영 배포"
+          check service "Picblog"
           check prefs "beta-labs"
       - uses: actions/upload-artifact@v4
         if: always()

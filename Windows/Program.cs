@@ -165,6 +165,15 @@ namespace GHStatus
                     orgs["id"] = m["id"];
                     Send(orgs);
                     break;
+                case "probeServices":
+                    var rawUrls = (m.TryGetValue("urls", out var urlsObj) ? urlsObj as System.Collections.ArrayList : null)
+                        ?.OfType<string>() ?? Enumerable.Empty<string>();
+                    var results = await ServiceProbe.ProbeManyAsync(rawUrls, capture != null);
+                    Send(new Dictionary<string, object> { ["op"] = "services", ["id"] = m["id"], ["results"] = results });
+                    break;
+                case "openService":
+                    if (m.TryGetValue("url", out var svcUrl)) ServiceProbe.Open(svcUrl as string);
+                    break;
                 case "review":
                     var asked = await Gh.Review((string)m["repo"], (int)m["num"], (string)m["team"], (bool)m["must"]);
                     asked["op"] = "gh";

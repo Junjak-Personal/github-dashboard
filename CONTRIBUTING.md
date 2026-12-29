@@ -24,7 +24,7 @@ GH Status의 저장소 구조, 로컬 개발·테스트, 버전 관리, 플랫�
 ### 1. Core 단위 테스트 (macOS / Linux)
 
 ```sh
-swiftc Core/Codex.swift Core/Config.swift Core/GitHub.swift Core/Links.swift Core/SnapshotCache.swift Core/Tags.swift Core/Tag.swift Core/WidgetStatus.swift tests/*.swift -o /tmp/core-test
+swiftc Core/Codex.swift Core/Config.swift Core/GitHub.swift Core/Links.swift Core/ServiceHealth.swift Core/SnapshotCache.swift Core/Tags.swift Core/Tag.swift Core/WidgetStatus.swift tests/*.swift -o /tmp/core-test
 /tmp/core-test
 ```
 
