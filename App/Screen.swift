@@ -106,8 +106,22 @@ final class Screen: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         case "openService":
             if let url = m["url"] as? String { ServiceProbe.open(url) }
         case "review":
+            let rawInputs = m["inputs"] as? [String: Any] ?? [:]
+            let inputs = rawInputs.reduce(into: [String: String]()) { acc, pair in
+                acc[pair.key] = String(describing: pair.value)
+            }
             answer(m) {
-                await Gh.review(m["repo"] as? String ?? "", m["num"] as? Int ?? 0, team: m["team"] as? String ?? "", assigned: m["must"] as? Bool ?? true)
+                await Gh.review(
+                    mode: m["mode"] as? String ?? "team",
+                    repo: m["repo"] as? String ?? "",
+                    number: m["num"] as? Int ?? 0,
+                    team: m["team"] as? String ?? "",
+                    assigned: m["must"] as? Bool ?? true,
+                    workflow: m["workflow"] as? String ?? "",
+                    ref: m["ref"] as? String ?? "main",
+                    inputs: inputs,
+                    commentBody: m["commentBody"] as? String ?? ""
+                )
             }
         case "allow":
             answer(m) {

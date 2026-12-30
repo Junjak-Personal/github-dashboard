@@ -6,13 +6,20 @@ enum Transport {
 
     static func graphql(_ body: Data) async throws -> Data {
         let text = String(decoding: body, as: UTF8.self)
+        if text.contains("repositoryOwner(") {
+            let isUser = text.contains("\"o\":\"personal-user\"")
+            let typeName = isUser ? "User" : "Organization"
+            return Data("{\"data\":{\"repositoryOwner\":{\"__typename\":\"\(typeName)\",\"repositories\":{\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"nodes\":[{\"name\":\"app\"},{\"name\":\"web\"}]}}}}".utf8)
+        }
         if text.contains("nodes(ids:") {
             let review = "<!-- codex-review -->\\n**판정**: 🔴 머지 금지 · 고쳐야 합니다.\\n\\n### 지적\\n\\n| # | 심각도 | 위치 | 요약 |\\n|---|---|---|---|\\n| 1 | 높음 | `a:1` | 빠졌습니다. |\\n\\n<sub>Codex 자동 리뷰 · abcdef1 · 1개 파일</sub>"
             func pull(_ number: Int, _ oid: String, _ extra: String) -> String {
                 "{\"url\":\"https://github.com/acme/app/pull/\(number)\",\"author\":{\"login\":\"kim\"},\"commits\":{\"nodes\":[{\"commit\":{\"oid\":\"\(oid)\",\"committedDate\":\"2026-01-02T00:00:00Z\"}}]},\"comments\":{\"nodes\":[{\"author\":{\"login\":\"bot\"},\"createdAt\":\"2026-01-01T00:00:00Z\",\"url\":\"https://github.com/c\",\"body\":\"\(review)\"}\(extra)]}}"
             }
             let reply = ",{\"author\":{\"login\":\"kim\"},\"createdAt\":\"2026-01-03T00:00:00Z\",\"url\":\"https://github.com/d\",\"body\":\"고쳤습니다\"}"
-            return Data("{\"data\":{\"nodes\":[\(pull(1, "abcdef1999", reply)),\(pull(2, "0123456789", "")),null]}}".utf8)
+            let limitNotice = ",{\"author\":{\"login\":\"bot\"},\"createdAt\":\"2026-01-04T00:00:00Z\",\"url\":\"https://github.com/e\",\"body\":\"<!-- codex-review -->\\n한도 초과로 리뷰를 건너뛰었습니다.\"}"
+            let waitingNote = ",{\"author\":{\"login\":\"bot\"},\"createdAt\":\"2026-01-05T00:00:00Z\",\"url\":\"https://github.com/f\",\"body\":\"<!-- claude-review-waiting -->\\nClaude 리뷰 대기 중\"}"
+            return Data("{\"data\":{\"nodes\":[\(pull(1, "abcdef1999", reply)),\(pull(2, "0123456789", "")),\(pull(3, "abcdef1999", limitNotice + waitingNote)),null]}}".utf8)
         }
         return Data(#"{"data":{"search":{"issueCount":1,"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[{"id":"P1","number":1,"title":"제목","url":"https://github.com/acme/app/pull/1","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-02T00:00:00Z","repository":{"name":"app"},"author":{"__typename":"User","login":"kim"},"isDraft":false,"reviewDecision":null,"mergeable":"CONFLICTING","reviewRequests":{"nodes":[{"requestedReviewer":{"login":"lee"}},{"requestedReviewer":{}}]},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE"}}}]}},{"id":"P2","number":2,"title":"둘","url":"https://github.com/acme/app/pull/2","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-02T00:00:00Z","repository":{"name":"app"},"author":null,"isDraft":true,"reviewDecision":"APPROVED","mergeable":"UNKNOWN","reviewRequests":{"nodes":[]},"commits":{"nodes":[{"commit":{"statusCheckRollup":null}}]}}]}}}"#.utf8)
     }

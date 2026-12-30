@@ -134,6 +134,7 @@ final class Store: ObservableObject {
         Config.title = title
         self.title = Config.title
         if changed {
+            Config.ownerType = "org"
             clearCacheData(resetWatch: true)
         }
         refresh(manual: true)

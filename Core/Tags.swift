@@ -22,10 +22,16 @@ extension CodexState {
     var tags: [Tag] { tags(compact: false) }
 
     func tags(compact: Bool) -> [Tag] {
-        guard let review else { return [] }
         var t: [Tag] = []
+        if let waiting {
+            t.append(Tag(text: waiting.label, tone: .gray))
+        }
+        if let notice, !(compact && (notice.kind == .same || notice.kind == .none)) {
+            t.append(Tag(text: notice.label, tone: notice.tone))
+        }
+        guard let review else { return t }
         if !clean {
-            t.append(Tag(text: "Codex " + review.label, tone: review.level == .red ? .red : .amber))
+            t.append(Tag(text: review.engineLabel + " " + review.label, tone: review.level == .red ? .red : .amber))
         }
         if replied { t.append(Tag(text: "댓글 달림", tone: .gray)) }
         else if !clean { t.append(Tag(text: "댓글 없음", tone: .gray)) }

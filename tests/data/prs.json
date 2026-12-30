@@ -45,6 +45,7 @@
       "nodes": [
        {
         "commit": {
+         "oid": "aaaaaaa111",
          "statusCheckRollup": {
           "state": "SUCCESS"
          }
@@ -63,6 +64,7 @@
       ]
      },
      "state": "OPEN",
+     "baseRefName": "main",
      "headRefName": "b1"
     },
     {
@@ -93,6 +95,7 @@
       "nodes": [
        {
         "commit": {
+         "oid": "bbbbbbb222",
          "statusCheckRollup": {
           "state": "FAILURE"
          }
@@ -111,6 +114,7 @@
       ]
      },
      "state": "OPEN",
+     "baseRefName": "main",
      "headRefName": "b2"
     },
     {
@@ -141,6 +145,7 @@
       "nodes": [
        {
         "commit": {
+         "oid": "ddddddd333",
          "statusCheckRollup": {
           "state": "SUCCESS"
          }
@@ -159,6 +164,7 @@
       ]
      },
      "state": "OPEN",
+     "baseRefName": "main",
      "headRefName": "b3"
     },
     {
@@ -191,6 +197,7 @@
       "nodes": [
        {
         "commit": {
+         "oid": "eeeeeee444",
          "statusCheckRollup": null
         }
        }
@@ -207,6 +214,7 @@
       ]
      },
      "state": "OPEN",
+     "baseRefName": "main",
      "headRefName": "b4"
     },
     {
@@ -237,6 +245,7 @@
       "nodes": [
        {
         "commit": {
+         "oid": "fffffff555",
          "statusCheckRollup": null
         }
        }
@@ -253,6 +262,7 @@
       ]
      },
      "state": "OPEN",
+     "baseRefName": "main",
      "headRefName": "b5"
     }
    ]

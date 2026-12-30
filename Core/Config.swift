@@ -7,6 +7,12 @@ enum Config {
         set { UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespaces), forKey: "org") }
     }
 
+    /// 대상 유형: "org" 또는 "user"
+    static var ownerType: String {
+        get { UserDefaults.standard.string(forKey: "ownerType") ?? "org" }
+        set { UserDefaults.standard.set(newValue == "user" ? "user" : "org", forKey: "ownerType") }
+    }
+
     /// gh에 로그인된 계정. 갱신할 때마다 GitHub에서 읽어 온다.
     static var me: String {
         get { UserDefaults.standard.string(forKey: "me") ?? "" }

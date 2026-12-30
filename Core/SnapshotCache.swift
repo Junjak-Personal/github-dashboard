@@ -68,6 +68,11 @@ struct SnapshotCache: Codable, Equatable {
         var url: String?
         var pushed: Bool
         var replied: Bool
+        var engine: String?
+        var fallback: Bool?
+        var scope: String?
+        var waiting: CodexState.Waiting?
+        var notice: CodexState.Notice?
 
         init(_ state: CodexState) {
             self.level = state.review?.level.rawValue
@@ -78,6 +83,11 @@ struct SnapshotCache: Codable, Equatable {
             self.url = state.url
             self.pushed = state.pushed
             self.replied = state.replied
+            self.engine = state.review?.engine.rawValue
+            self.fallback = state.review?.fallback
+            self.scope = state.review?.scope.rawValue
+            self.waiting = state.waiting
+            self.notice = state.notice
         }
 
         var state: CodexState {
@@ -89,10 +99,21 @@ struct SnapshotCache: Codable, Equatable {
                     severityCounts: counts,
                     hasDetail: false,
                     leftover: leftover,
-                    commit: commit
+                    commit: commit,
+                    engine: engine.flatMap(CodexReview.Engine.init(rawValue:)) ?? .codex,
+                    fallback: fallback ?? false,
+                    scope: scope.flatMap(CodexReview.Scope.init(rawValue:)) ?? .full
                 )
             }
-            return CodexState(review: review, at: at, url: url, pushed: pushed, replied: replied)
+            return CodexState(
+                review: review,
+                at: at,
+                url: url,
+                pushed: pushed,
+                replied: replied,
+                waiting: waiting,
+                notice: notice
+            )
         }
     }
 
