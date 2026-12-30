@@ -53,7 +53,7 @@ struct Provider: TimelineProvider {
                 ]),
                 WidgetStatus.Group(id: "mine", name: "내 PR", count: 4, lines: []),
                 WidgetStatus.Group(id: "ready", name: "머지 가능", count: 2, lines: []),
-                WidgetStatus.Group(id: "codex", name: "Codex 대응", count: 1, lines: []),
+                WidgetStatus.Group(id: "codex", name: "AI 리뷰", count: 1, lines: []),
             ]
         )
     }
@@ -118,7 +118,7 @@ private struct Numbers: View {
             } else if status.running > 0 {
                 Figure(name: "실행 중", value: status.running)
             } else {
-                Figure(name: "Codex", value: status.codex)
+                Figure(name: "AI 리뷰", value: status.codex)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -308,7 +308,7 @@ struct StatusWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "GHStatus", provider: Provider()) { StatusView(entry: $0) }
             .configurationDisplayName("GH Status")
-            .description("PR 목록과 Codex 판정, 검사 상태를 보여 줍니다.")
+            .description("PR 목록과 AI 리뷰 판정, 검사 상태를 보여 줍니다.")
             .supportedFamilies(families)
     }
 }
