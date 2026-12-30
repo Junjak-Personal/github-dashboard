@@ -249,7 +249,10 @@ h2{font-size:16px;margin:10px 0 6px}
 .svc-err{display:none;align-items:center;gap:5px;margin:2px 0 0;font-size:12.5px;color:var(--red)}.svc-err.show{display:flex}
 .svc-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:4px}
 .svc-foot .hint{margin:0;font-size:12.5px}
-.svc-foot .btn{height:30px;min-height:30px;padding:0 10px;border:1px solid var(--line);background:var(--card);font-size:12.5px;font-weight:500}
+.svc-empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:32px 12px}
+.svc-empty p{margin:0}
+.svc-empty .btn{min-height:34px;padding:0 14px}
+.svc-add.first{padding-top:0;border-top:0}
 .upd-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 12px;margin:0 0 12px;font-size:13.5px}
 .upd-bar-info{display:inline-flex;align-items:center;gap:7px;min-width:0;flex:1 1 180px}
 .upd-bar-info .ic{font-size:15px;color:var(--ink)}
@@ -457,14 +460,7 @@ const host = (() => {
   };
 })();
 const OK_ORG = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
-const DEFAULT_SERVICES = [
-  { name: "Picblog", url: "https://picblog.marunaru.com/" },
-  { name: "NiVoca Web", url: "https://nivoca.marunaru.com/" },
-  { name: "NiVoca API", url: "https://nivoca-api.marunaru.com/actuator/health" },
-  { name: "Memo", url: "https://memo.jun-devlog.win/" },
-  { name: "Blog", url: "https://www.jun-devlog.win/" },
-  { name: "Nagoya Trip", url: "https://nagoya-trip.jun-devlog.win/" },
-];
+const DEFAULT_SERVICES = [];
 const defaultServices = () => DEFAULT_SERVICES.map(s => ({ ...s }));
 const validServiceUrl = raw => {
   const v = String(raw || "").trim();
@@ -1165,7 +1161,17 @@ function draw() {
     $("part").textContent = board.error || (board.cut ? "항목이 많아 2,000건까지만 읽었습니다." : "이 계정에 보이는 프로젝트가 없습니다.");
   }
   const rows = visible();
-  $("list").replaceChildren(...(rows.length ? svc ? rows.map(serviceRow) : mile ? mileRows(rows) : rows.map(row) : [el("li", "empty", { pr: "조건에 맞는 PR이 없습니다", issue: "조건에 맞는 이슈가 없습니다", action: "조건에 맞는 실행이 없습니다", deploy: "조건에 맞는 배포가 없습니다", mile: "조건에 맞는 마일스톤이 없습니다", proj: "조건에 맞는 항목이 없습니다", codex: "조건에 맞는 PR이 없습니다", service: cfg.services.length ? "조건에 맞는 서비스가 없습니다" : "등록된 서비스가 없습니다. 엔드포인트에서 추가해 주세요." }[st.kind])]));
+  const emptyItem = () => {
+    if (svc && !cfg.services.length) {
+      const li = el("li", "empty svc-empty"), b = el("button", "btn main");
+      b.type = "button"; b.append(ic("plus"), "서비스 추가");
+      b.onclick = () => prefs("service");
+      li.append(el("p", "", "등록된 서비스가 없습니다."), b);
+      return li;
+    }
+    return el("li", "empty", { pr: "조건에 맞는 PR이 없습니다", issue: "조건에 맞는 이슈가 없습니다", action: "조건에 맞는 실행이 없습니다", deploy: "조건에 맞는 배포가 없습니다", mile: "조건에 맞는 마일스톤이 없습니다", proj: "조건에 맞는 항목이 없습니다", codex: "조건에 맞는 PR이 없습니다", service: "조건에 맞는 서비스가 없습니다" }[st.kind]);
+  };
+  $("list").replaceChildren(...(rows.length ? svc ? rows.map(serviceRow) : mile ? mileRows(rows) : rows.map(row) : [emptyItem()]));
   if (!svc) {
     $("barOrderText").textContent = ordering ? "완료" : "순서"; $("barOrder").setAttribute("aria-pressed", ordering);
     $("barAll").hidden = $("barNone").hidden = ordering;
@@ -1685,6 +1691,7 @@ function prefs(focusSection) {
     svcErr.id = "svc-add-err";
     const svcAdd = el("form", "svc-add");
     const addName = el("input"), addUrl = el("input"), addBtn = el("button", "btn");
+    addName.id = "svcAddName";
     addName.type = "text"; addName.maxLength = 40; addName.placeholder = "서비스 이름"; addName.setAttribute("aria-label", "새 서비스 이름"); addName.required = true; addName.autocomplete = "off"; addName.spellcheck = false; addName.dataset.error = "svc-add-err";
     addUrl.type = "url"; addUrl.maxLength = 2048; addUrl.placeholder = "https://example.com/"; addUrl.setAttribute("aria-label", "새 서비스 URL"); addUrl.required = true; addUrl.pattern = "https?://.+"; addUrl.autocomplete = "off"; addUrl.spellcheck = false; addUrl.dataset.error = "svc-add-err";
     addBtn.type = "submit"; addBtn.append(ic("plus"), "추가");
@@ -1724,11 +1731,10 @@ function prefs(focusSection) {
     addName.addEventListener("input", () => addName.setCustomValidity(""));
     addUrl.addEventListener("input", () => { addUrl.setCustomValidity(""); updateSvcErrText(); });
     svcAdd.append(addName, addUrl, addBtn);
-    const svcFoot = el("div", "svc-foot"), svcRestore = el("button", "btn");
-    svcRestore.type = "button"; svcRestore.append(ic("reset"), "기본 목록 복원");
-    svcRestore.onclick = () => saveServicesList(defaultServices());
-    svcFoot.append(el("p", "hint", "이 기기에만 저장되며 네이티브 HTTP로 상태를 확인합니다."), svcRestore);
+    const svcFoot = el("div", "svc-foot");
+    svcFoot.append(el("p", "hint", "이 기기에만 저장되며 네이티브 HTTP로 상태를 확인합니다."));
     renderServicePrefs = () => {
+      svcAdd.classList.toggle("first", cfg.services.length === 0);
       svcList.replaceChildren(...cfg.services.map((s, idx) => {
         const row = el("div", "svc-ed-row"), nIn = el("input"), uIn = el("input"), del = el("button", "btn ico");
         nIn.type = "text"; nIn.maxLength = 40; nIn.value = s.name; nIn.setAttribute("aria-label", s.name + " 이름"); nIn.autocomplete = "off"; nIn.spellcheck = false;
@@ -1768,6 +1774,7 @@ function prefs(focusSection) {
   if (focusSection === "service") {
     const target = $("pref-sec-service");
     if (target) target.scrollIntoView({ block: "start" });
+    $("svcAddName")?.focus({ preventScroll: true });
   } else if (focusSection === "review") {
     const target = $("pref-sec-review");
     if (target) target.scrollIntoView({ block: "start" });
@@ -2090,7 +2097,7 @@ let sure;
 $("prefReset").onclick = () => { // 두 번 눌러야 지운다. 조직과 저장소 선택은 그대로 둔다
   const txt = $("prefResetText"), back = () => { clearTimeout(sure); sure = 0; txt.textContent = "처음 값으로"; };
   if (!sure) { txt.textContent = "한 번 더 누르면 되돌립니다"; sure = setTimeout(back, 4000); return; }
-  back(); Object.assign(cfg, basic(), { org: ORG, ownerTypes: cfg.ownerTypes, review: cfg.review }); save(localStorage, "settings", cfg);
+  back(); Object.assign(cfg, basic(), { org: ORG, ownerTypes: cfg.ownerTypes, review: cfg.review, services: cfg.services }); save(localStorage, "settings", cfg);
   wear(); pace(); draw(); tray();
 };
 /* ---- 알림: 처음 읽은 것을 기준으로 삼고, 그 뒤에 달라진 것만 알린다 ---- */

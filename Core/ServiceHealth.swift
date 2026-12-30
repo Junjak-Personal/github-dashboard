@@ -6,14 +6,7 @@ struct ServiceEndpoint: Codable, Equatable, Hashable, Identifiable {
     var name: String
     var url: String
 
-    static let defaults: [ServiceEndpoint] = [
-        ServiceEndpoint(name: "Picblog", url: "https://picblog.marunaru.com/"),
-        ServiceEndpoint(name: "NiVoca Web", url: "https://nivoca.marunaru.com/"),
-        ServiceEndpoint(name: "NiVoca API", url: "https://nivoca-api.marunaru.com/actuator/health"),
-        ServiceEndpoint(name: "Memo", url: "https://memo.jun-devlog.win/"),
-        ServiceEndpoint(name: "Blog", url: "https://www.jun-devlog.win/"),
-        ServiceEndpoint(name: "Nagoya Trip", url: "https://nagoya-trip.jun-devlog.win/"),
-    ]
+    static let defaults: [ServiceEndpoint] = []
 }
 
 /// 서비스 응답 상태: 정상(up), 지연·주의(degraded), 장애(down).

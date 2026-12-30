@@ -168,9 +168,8 @@ check(SnapshotCache.clear(at: snapFile) == true, "스냅샷 clear 성공")
 check(SnapshotCache.clear(at: snapFile) == false, "이미 삭제된 스냅샷 clear는 false")
 
 // 서비스 헬스 체크 검증
-check(ServiceEndpoint.defaults.count == 6, "기본 서비스 6개 포함")
-check(ServiceEndpoint.defaults.contains { $0.name == "NiVoca API" && $0.url == "https://nivoca-api.marunaru.com/actuator/health" }, "NiVoca API 기본 엔드포인트")
-check(ServiceHealth.validURL("https://picblog.marunaru.com/") != nil, "https 서비스 URL 허용")
+check(ServiceEndpoint.defaults.isEmpty, "기본 서비스 목록은 비어 있음")
+check(ServiceHealth.validURL("https://app.example.com/") != nil, "https 서비스 URL 허용")
 check(ServiceHealth.validURL("http://localhost:8080/health") != nil, "http 서비스 URL 허용")
 check(ServiceHealth.validURL("javascript:alert(1)") == nil, "javascript 스킴 차단")
 check(ServiceHealth.validURL("file:///etc/passwd") == nil, "file 스킴 차단")
@@ -181,32 +180,32 @@ check(ServiceHealth.parseActuatorStatus(from: Data(#"{"status":"UP"}"#.utf8)) ==
 check(ServiceHealth.parseActuatorStatus(from: Data(#"{"status":"down"}"#.utf8)) == "DOWN", "Actuator 대문자 정규화")
 check(ServiceHealth.parseActuatorStatus(from: Data("<html>ok</html>".utf8)) == nil, "HTML 본문은 Actuator 아님")
 
-let okProbe = await ServiceHealth.probe("https://picblog.marunaru.com/", now: baseNow) { _ in
+let okProbe = await ServiceHealth.probe("https://app.example.com/", now: baseNow) { _ in
     ServiceRawResponse(httpStatus: 200, body: nil, contentType: "text/html", latencyMs: 120, error: nil)
 }
 check(okProbe.status == .up && okProbe.httpStatus == 200 && okProbe.latencyMs == 120 && okProbe.detail == nil, "정상 웹 서비스 판정")
 
-let actuatorUpProbe = await ServiceHealth.probe("https://nivoca-api.marunaru.com/actuator/health", now: baseNow) { _ in
+let actuatorUpProbe = await ServiceHealth.probe("https://api.example.com/actuator/health", now: baseNow) { _ in
     ServiceRawResponse(httpStatus: 200, body: Data(#"{"status":"UP"}"#.utf8), contentType: "application/vnd.spring-boot.actuator.v3+json", latencyMs: 85, error: nil)
 }
 check(actuatorUpProbe.status == .up && actuatorUpProbe.detail == "UP", "Actuator UP 서비스 판정")
 
-let actuatorDownProbe = await ServiceHealth.probe("https://nivoca-api.marunaru.com/actuator/health", now: baseNow) { _ in
+let actuatorDownProbe = await ServiceHealth.probe("https://api.example.com/actuator/health", now: baseNow) { _ in
     ServiceRawResponse(httpStatus: 503, body: Data(#"{"status":"DOWN"}"#.utf8), contentType: "application/json", latencyMs: 90, error: nil)
 }
 check(actuatorDownProbe.status == .down && actuatorDownProbe.httpStatus == 503 && actuatorDownProbe.detail == "DOWN", "Actuator DOWN 서비스 판정")
 
-let slowProbe = await ServiceHealth.probe("https://www.jun-devlog.win/", now: baseNow) { _ in
+let slowProbe = await ServiceHealth.probe("https://docs.example.com/", now: baseNow) { _ in
     ServiceRawResponse(httpStatus: 200, body: nil, contentType: "text/html", latencyMs: 2450, error: nil)
 }
 check(slowProbe.status == .degraded && slowProbe.httpStatus == 200, "2초 이상 지연은 degraded 판정")
 
-let httpErrProbe = await ServiceHealth.probe("https://nagoya-trip.jun-devlog.win/", now: baseNow) { _ in
+let httpErrProbe = await ServiceHealth.probe("https://status.example.com/", now: baseNow) { _ in
     ServiceRawResponse(httpStatus: 502, body: nil, contentType: "text/html", latencyMs: 310, error: nil)
 }
 check(httpErrProbe.status == .down && httpErrProbe.httpStatus == 502, "5xx 응답은 down 판정")
 
-let timeoutProbe = await ServiceHealth.probe("https://memo.jun-devlog.win/", now: baseNow) { _ in
+let timeoutProbe = await ServiceHealth.probe("https://slow.example.com/", now: baseNow) { _ in
     ServiceRawResponse(httpStatus: nil, body: nil, contentType: nil, latencyMs: 10000, error: "시간 초과")
 }
 check(timeoutProbe.status == .down && timeoutProbe.httpStatus == nil && timeoutProbe.detail == "시간 초과", "타임아웃 오류 판정")

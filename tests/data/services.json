@@ -1,8 +1,6 @@
 [
-  {"url": "https://picblog.marunaru.com/", "status": "up", "httpStatus": 200, "latencyMs": 124},
-  {"url": "https://nivoca.marunaru.com/", "status": "up", "httpStatus": 200, "latencyMs": 148},
-  {"url": "https://nivoca-api.marunaru.com/actuator/health", "status": "up", "httpStatus": 200, "latencyMs": 86, "detail": "UP"},
-  {"url": "https://memo.jun-devlog.win/", "status": "up", "httpStatus": 200, "latencyMs": 112},
-  {"url": "https://www.jun-devlog.win/", "status": "degraded", "httpStatus": 200, "latencyMs": 2340},
-  {"url": "https://nagoya-trip.jun-devlog.win/", "status": "down", "httpStatus": 503, "latencyMs": 410}
+  {"url": "https://app.example.com/", "status": "up", "httpStatus": 200, "latencyMs": 124},
+  {"url": "https://api.example.com/actuator/health", "status": "up", "httpStatus": 200, "latencyMs": 86, "detail": "UP"},
+  {"url": "https://docs.example.com/", "status": "degraded", "httpStatus": 200, "latencyMs": 2340},
+  {"url": "https://status.example.com/", "status": "down", "httpStatus": 503, "latencyMs": 410}
 ]
