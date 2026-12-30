@@ -167,10 +167,9 @@ try snap.write(to: snapFile)
 check(SnapshotCache.clear(at: snapFile) == true, "스냅샷 clear 성공")
 check(SnapshotCache.clear(at: snapFile) == false, "이미 삭제된 스냅샷 clear는 false")
 
-// 개인 서비스 헬스 체크 검증
-check(ServiceEndpoint.defaults.count == 6, "기본 개인 서비스 6개 포함")
-check(ServiceEndpoint.defaults.contains { $0.name == "NiVoca API" && $0.url == "https://nivoca-api.marunaru.com/actuator/health" }, "NiVoca API 기본 엔드포인트")
-check(ServiceHealth.validURL("https://picblog.marunaru.com/") != nil, "https 서비스 URL 허용")
+// 서비스 헬스 체크 검증
+check(ServiceEndpoint.defaults.isEmpty, "기본 서비스 목록은 비어 있음")
+check(ServiceHealth.validURL("https://app.example.com/") != nil, "https 서비스 URL 허용")
 check(ServiceHealth.validURL("http://localhost:8080/health") != nil, "http 서비스 URL 허용")
 check(ServiceHealth.validURL("javascript:alert(1)") == nil, "javascript 스킴 차단")
 check(ServiceHealth.validURL("file:///etc/passwd") == nil, "file 스킴 차단")
@@ -181,32 +180,32 @@ check(ServiceHealth.parseActuatorStatus(from: Data(#"{"status":"UP"}"#.utf8)) ==
 check(ServiceHealth.parseActuatorStatus(from: Data(#"{"status":"down"}"#.utf8)) == "DOWN", "Actuator 대문자 정규화")
 check(ServiceHealth.parseActuatorStatus(from: Data("<html>ok</html>".utf8)) == nil, "HTML 본문은 Actuator 아님")
 
-let okProbe = await ServiceHealth.probe("https://picblog.marunaru.com/", now: baseNow) { _ in
+let okProbe = await ServiceHealth.probe("https://app.example.com/", now: baseNow) { _ in
     ServiceRawResponse(httpStatus: 200, body: nil, contentType: "text/html", latencyMs: 120, error: nil)
 }
 check(okProbe.status == .up && okProbe.httpStatus == 200 && okProbe.latencyMs == 120 && okProbe.detail == nil, "정상 웹 서비스 판정")
 
-let actuatorUpProbe = await ServiceHealth.probe("https://nivoca-api.marunaru.com/actuator/health", now: baseNow) { _ in
+let actuatorUpProbe = await ServiceHealth.probe("https://api.example.com/actuator/health", now: baseNow) { _ in
     ServiceRawResponse(httpStatus: 200, body: Data(#"{"status":"UP"}"#.utf8), contentType: "application/vnd.spring-boot.actuator.v3+json", latencyMs: 85, error: nil)
 }
 check(actuatorUpProbe.status == .up && actuatorUpProbe.detail == "UP", "Actuator UP 서비스 판정")
 
-let actuatorDownProbe = await ServiceHealth.probe("https://nivoca-api.marunaru.com/actuator/health", now: baseNow) { _ in
+let actuatorDownProbe = await ServiceHealth.probe("https://api.example.com/actuator/health", now: baseNow) { _ in
     ServiceRawResponse(httpStatus: 503, body: Data(#"{"status":"DOWN"}"#.utf8), contentType: "application/json", latencyMs: 90, error: nil)
 }
 check(actuatorDownProbe.status == .down && actuatorDownProbe.httpStatus == 503 && actuatorDownProbe.detail == "DOWN", "Actuator DOWN 서비스 판정")
 
-let slowProbe = await ServiceHealth.probe("https://www.jun-devlog.win/", now: baseNow) { _ in
+let slowProbe = await ServiceHealth.probe("https://docs.example.com/", now: baseNow) { _ in
     ServiceRawResponse(httpStatus: 200, body: nil, contentType: "text/html", latencyMs: 2450, error: nil)
 }
 check(slowProbe.status == .degraded && slowProbe.httpStatus == 200, "2초 이상 지연은 degraded 판정")
 
-let httpErrProbe = await ServiceHealth.probe("https://nagoya-trip.jun-devlog.win/", now: baseNow) { _ in
+let httpErrProbe = await ServiceHealth.probe("https://status.example.com/", now: baseNow) { _ in
     ServiceRawResponse(httpStatus: 502, body: nil, contentType: "text/html", latencyMs: 310, error: nil)
 }
 check(httpErrProbe.status == .down && httpErrProbe.httpStatus == 502, "5xx 응답은 down 판정")
 
-let timeoutProbe = await ServiceHealth.probe("https://memo.jun-devlog.win/", now: baseNow) { _ in
+let timeoutProbe = await ServiceHealth.probe("https://slow.example.com/", now: baseNow) { _ in
     ServiceRawResponse(httpStatus: nil, body: nil, contentType: nil, latencyMs: 10000, error: "시간 초과")
 }
 check(timeoutProbe.status == .down && timeoutProbe.httpStatus == nil && timeoutProbe.detail == "시간 초과", "타임아웃 오류 판정")
@@ -360,4 +359,75 @@ for (kind, expected) in [
 ] {
     let st = CodexState(review: nil, notice: CodexState.Notice(kind: kind, engine: .codex, scope: .full, at: baseNow, url: nil, text: nil))
     check(st.tags.map(\.text) == [expected], "주의 notice 배지 표시: \(kind.rawValue)")
+}
+
+// 앱 업데이트 SemVer · GitHub 릴리스 파싱 · 호스트 화이트리스트 · 스킵 로직 검증
+check(AppSemVer.parse("v1.3.0") == AppSemVer(major: 1, minor: 3, patch: 0), "v 접두사 SemVer 파싱")
+check(AppSemVer.parse("1.4.10") == AppSemVer(major: 1, minor: 4, patch: 10), "접두사 없는 SemVer 파싱")
+check(AppSemVer.parse("V2.0.0") == AppSemVer(major: 2, minor: 0, patch: 0), "대문자 V 접두사 SemVer 파싱")
+check(AppSemVer.parse("1.3.10")! > AppSemVer.parse("1.3.2")!, "패치 숫자 비교(10 > 2)")
+check(AppSemVer.parse("1.4.0")! > AppSemVer.parse("1.3.9")!, "마이너 비교")
+check(AppSemVer.parse("2.0.0")! > AppSemVer.parse("1.9.9")!, "메이저 비교")
+check(AppSemVer.parse("1.3.0-rc.1") == nil, "prerelease SemVer 거부")
+check(AppSemVer.parse("1.3") == nil, "2자리 버전 거부")
+check(AppSemVer.parse("1.3.0.1") == nil, "4자리 버전 거부")
+check(AppSemVer.parse("01.3.0") == nil, "선행 0 버전 거부")
+check(AppSemVer.parse("v1.a.0") == nil, "비숫자 버전 거부")
+check(AppSemVer.parse("") == nil, "빈 버전 거부")
+
+// 다운로드 URL 호스트 화이트리스트 검증
+check(AppUpdate.validAssetURL("https://github.com/Junjak-Personal/github-dashboard/releases/download/v1.4.0/GH-Status.dmg") != nil, "github.com HTTPS 자산 URL 허용")
+check(AppUpdate.validAssetURL("https://objects.githubusercontent.com/abc/GH-Status.dmg") != nil, "objects.githubusercontent.com 허용")
+check(AppUpdate.validAssetURL("https://release-assets.githubusercontent.com/abc/GH-Status-windows.zip") != nil, "release-assets.githubusercontent.com 허용")
+check(AppUpdate.validAssetURL("https://sub.release.githubusercontent.com/abc/file.dmg") != nil, "*.githubusercontent.com 서브도메인 허용")
+check(AppUpdate.validAssetURL("http://github.com/Junjak-Personal/github-dashboard/releases/download/v1.4.0/GH-Status.dmg") == nil, "HTTP 비암호화 다운로드 URL 차단")
+check(AppUpdate.validAssetURL("https://evil.example/GH-Status.dmg") == nil, "임의 도메인 차단")
+check(AppUpdate.validAssetURL("https://github.com.evil.example/GH-Status.dmg") == nil, "접두사 사칭 도메인 차단")
+check(AppUpdate.validAssetURL("https://evil-githubusercontent.com/GH-Status.dmg") == nil, "하이픈 사칭 도메인 차단")
+check(AppUpdate.validAssetURL("https://githubusercontent.com/GH-Status.dmg") == nil, "bare githubusercontent.com 차단")
+check(AppUpdate.validAssetURL("https://user:pass@github.com/file.dmg") == nil, "userinfo 포함 URL 차단")
+check(AppUpdate.validAssetURL("https://github.com:8443/file.dmg") == nil, "비표준 포트 차단")
+check(AppUpdate.validAssetURL("https://github.com/has space.dmg") == nil, "공백 포함 URL 차단")
+
+check(AppUpdate.validReleaseURL("https://github.com/Junjak-Personal/github-dashboard/releases/tag/v1.4.0") != nil, "저장소 릴리스 페이지 URL 허용")
+check(AppUpdate.validReleaseURL("https://github.com/other/repo/releases/tag/v1.4.0") == nil, "다른 저장소 릴리스 페이지 URL 차단")
+check(AppUpdate.validReleaseURL("javascript:alert(1)") == nil, "javascript 스킴 릴리스 URL 차단")
+
+// GitHub latest release fixture 파싱 및 플랫폼별 아티팩트 선택 검증
+let releaseFixture = try Data(contentsOf: URL(fileURLWithPath: "tests/data/release.json"))
+let macRelease = AppUpdate.parseLatestRelease(from: releaseFixture, platform: .macOS)
+check(macRelease?.version == AppSemVer(major: 1, minor: 4, patch: 0), "macOS 최신 릴리스 SemVer 파싱")
+check(macRelease?.assetName == "GH-Status.dmg", "macOS 아티팩트 선택")
+check(macRelease?.assetURL.host == "github.com", "macOS 다운로드 URL 검증")
+check(macRelease?.notes.contains("자동 업데이트") == true && macRelease?.notes.contains("Full Changelog") == false, "릴리스 노트 요약 정제")
+
+let winRelease = AppUpdate.parseLatestRelease(from: releaseFixture, platform: .windows)
+check(winRelease?.version == AppSemVer(major: 1, minor: 4, patch: 0), "Windows 최신 릴리스 SemVer 파싱")
+check(winRelease?.assetName == "GH-Status-windows.zip", "Windows 아티팩트 선택")
+check(winRelease?.assetURL.host == "objects.githubusercontent.com", "Windows 다운로드 URL 검증")
+
+// draft / prerelease / 누락 아티팩트 / 비허용 다운로드 호스트 거부 검증
+let draftJSON = Data(#"{"tag_name":"v1.5.0","draft":true,"prerelease":false,"assets":[{"name":"GH-Status.dmg","browser_download_url":"https://github.com/a/b/GH-Status.dmg"}]}"#.utf8)
+check(AppUpdate.parseLatestRelease(from: draftJSON, platform: .macOS) == nil, "draft 릴리스 무시")
+
+let preJSON = Data(#"{"tag_name":"v1.5.0","draft":false,"prerelease":true,"assets":[{"name":"GH-Status.dmg","browser_download_url":"https://github.com/a/b/GH-Status.dmg"}]}"#.utf8)
+check(AppUpdate.parseLatestRelease(from: preJSON, platform: .macOS) == nil, "prerelease 릴리스 무시")
+
+let evilAssetJSON = Data(#"{"tag_name":"v1.5.0","draft":false,"prerelease":false,"assets":[{"name":"GH-Status.dmg","browser_download_url":"https://evil.example/GH-Status.dmg"}]}"#.utf8)
+check(AppUpdate.parseLatestRelease(from: evilAssetJSON, platform: .macOS) == nil, "비허용 호스트 아티팩트 거부")
+
+let missingAssetJSON = Data(#"{"tag_name":"v1.5.0","draft":false,"prerelease":false,"assets":[{"name":"other.tar.gz","browser_download_url":"https://github.com/a/b/other.tar.gz"}]}"#.utf8)
+check(AppUpdate.parseLatestRelease(from: missingAssetJSON, platform: .macOS) == nil, "플랫폼 아티팩트 누락 시 nil")
+
+// 업데이트 판정 및 건너뛴 버전 로직 검증
+if let rel = macRelease {
+    check(AppUpdate.evaluate(currentVersion: "1.3.0", latest: rel) == .available(rel), "신규 버전 업데이트 가능 판정")
+    check(AppUpdate.shouldShowBanner(currentVersion: "1.3.0", latest: rel, skippedVersion: nil) == true, "미스킵 신규 버전 배너 표시")
+    check(AppUpdate.evaluate(currentVersion: "1.3.0", latest: rel, skippedVersion: "1.4.0") == .skipped(rel), "스킵한 버전 판정")
+    check(AppUpdate.shouldShowBanner(currentVersion: "1.3.0", latest: rel, skippedVersion: "v1.4.0") == false, "스킵한 버전 배너 숨김")
+    check(AppUpdate.shouldShowBanner(currentVersion: "1.3.0", latest: rel, skippedVersion: "1.3.9") == true, "이전 버전 스킵은 새 버전에 영향 없음")
+    check(AppUpdate.evaluate(currentVersion: "1.4.0", latest: rel) == .upToDate, "동일 버전은 최신 상태")
+    check(AppUpdate.evaluate(currentVersion: "1.5.0", latest: rel) == .upToDate, "더 높은 로컬 버전은 최신 상태")
+} else {
+    check(false, "release.json macOS 파싱 실패")
 }

@@ -23,6 +23,7 @@ def items(keys):
 
 
 SHARED_CORE = {
+    "Core/AppUpdate.swift",
     "Core/Badge.swift",
     "Core/Links.swift",
     "Core/ServiceHealth.swift",

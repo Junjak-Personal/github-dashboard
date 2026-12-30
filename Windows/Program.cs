@@ -50,6 +50,8 @@ namespace GHStatus
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 60000 };
         readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         readonly List<ToolStripItem> requests = new List<ToolStripItem>();
+        readonly AppUpdater updater;
+        readonly ToolStripMenuItem updateMenuItem;
         bool ready, quitting;
 
         public MainWindow(string[]? capture, bool quiet)
@@ -64,11 +66,16 @@ namespace GHStatus
             Size = new Size(1180, 820);
             Controls.Add(view);
 
+            updateMenuItem = new ToolStripMenuItem("업데이트 확인", null, (_, _) => TriggerUpdateCheck());
+            updater = new AppUpdater(capture != null, state => OnUpdateStateChanged(state));
+
             var startup = new ToolStripMenuItem("로그인할 때 자동 실행") { Checked = StartsAtLogin() };
             startup.Click += (_, _) => { SetStartsAtLogin(!startup.Checked); startup.Checked = StartsAtLogin(); };
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("창 열기", null, (_, _) => Open());
             menu.Items.Add("지금 갱신", null, (_, _) => Send(new Dictionary<string, object> { ["op"] = "refresh" }));
+            menu.Items.Add("설정", null, (_, _) => OpenSettings());
+            menu.Items.Add(updateMenuItem);
             menu.Items.Add(startup);
             menu.Items.Add("종료", null, (_, _) => { quitting = true; Close(); });
             tray.ContextMenuStrip = menu;
@@ -130,7 +137,49 @@ namespace GHStatus
             core.WebMessageReceived += (_, e) => { if (Ours(e.Source)) Receive(e.TryGetWebMessageAsString()); };
             ready = true;
             timer.Start();
+            updater.Start();
             core.Navigate("https://" + Host + "/index.html" + (capture == null ? "" : "?org=" + capture[2] + "&kind=" + capture[3]));
+        }
+
+        void OnUpdateStateChanged(Dictionary<string, object> state)
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            void Apply()
+            {
+                if (IsDisposed) return;
+                var st = state.TryGetValue("status", out var s) ? s as string : null;
+                var tag = state.TryGetValue("tagName", out var t) ? t as string : null;
+                updateMenuItem.Text = st == "available" && !string.IsNullOrEmpty(tag)
+                    ? "업데이트 확인 (" + tag + ")"
+                    : "업데이트 확인";
+                Send(new Dictionary<string, object> { ["op"] = "updateState", ["state"] = state });
+            }
+            if (InvokeRequired) BeginInvoke((Action)Apply);
+            else Apply();
+        }
+
+        void OpenSettings(string? section = null)
+        {
+            Open();
+            var msg = new Dictionary<string, object> { ["op"] = "prefs" };
+            if (!string.IsNullOrEmpty(section)) msg["section"] = section!;
+            Send(msg);
+        }
+
+        void TriggerUpdateCheck()
+        {
+            OpenSettings("update");
+            _ = updater.CheckForUpdatesAsync(true);
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == (Keys.Control | Keys.Oemcomma))
+            {
+                OpenSettings();
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
         }
 
         static bool Ours(string text) => Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme == "https" && uri.Host == Host;
@@ -207,6 +256,27 @@ namespace GHStatus
                 case "pin":
                     TopMost = (bool)m["on"];
                     break;
+                case "getUpdateState":
+                    updater.PublishState();
+                    break;
+                case "checkUpdate":
+                    var manual = !m.TryGetValue("manual", out var rawManual) || !(rawManual is bool bm) || bm;
+                    _ = updater.CheckForUpdatesAsync(manual);
+                    break;
+                case "installUpdate":
+                    _ = updater.InstallUpdateAsync(() =>
+                    {
+                        if (IsDisposed || !IsHandleCreated) return;
+                        BeginInvoke((Action)(() =>
+                        {
+                            quitting = true;
+                            Close();
+                        }));
+                    });
+                    break;
+                case "openReleaseUrl":
+                    updater.OpenReleasePage(m.TryGetValue("url", out var rawRelUrl) ? rawRelUrl as string : null);
+                    break;
                 case "loaded" when capture != null:
                     await SavePicture();
                     break;
@@ -263,6 +333,7 @@ namespace GHStatus
         {
             Remember();
             if (!quitting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); return; }
+            updater.Stop();
             tray.Visible = false;
             base.OnFormClosing(e);
         }

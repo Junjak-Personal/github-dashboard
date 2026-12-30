@@ -249,7 +249,24 @@ h2{font-size:16px;margin:10px 0 6px}
 .svc-err{display:none;align-items:center;gap:5px;margin:2px 0 0;font-size:12.5px;color:var(--red)}.svc-err.show{display:flex}
 .svc-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:4px}
 .svc-foot .hint{margin:0;font-size:12.5px}
-.svc-foot .btn{height:30px;min-height:30px;padding:0 10px;border:1px solid var(--line);background:var(--card);font-size:12.5px;font-weight:500}
+.svc-empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:32px 12px}
+.svc-empty p{margin:0}
+.svc-empty .btn{min-height:34px;padding:0 14px}
+.svc-add.first{padding-top:0;border-top:0}
+.upd-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 12px;margin:0 0 12px;font-size:13.5px}
+.upd-bar-info{display:inline-flex;align-items:center;gap:7px;min-width:0;flex:1 1 180px}
+.upd-bar-info .ic{font-size:15px;color:var(--ink)}
+.upd-bar-info strong{font-weight:600;white-space:nowrap}
+.upd-bar-info span{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.upd-bar-acts{display:inline-flex;align-items:center;gap:6px;flex:none}
+.upd-bar .btn{min-height:28px;height:28px;padding:0 10px;font-size:13px;border:1px solid var(--line);border-radius:7px}
+.upd-bar .btn.main{border-color:transparent}
+.upd-bar .btn.ico{min-width:28px;width:28px;padding:0;font-size:14px}
+.upd-acts{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
+.upd-acts .btn{min-height:32px;height:32px;padding:0 11px;font-size:13px;border:1px solid var(--bar);background:var(--card);border-radius:8px}
+.upd-acts .btn.main{background:var(--on);color:var(--onink);border-color:transparent}
+.upd-acts .btn.ico{min-width:32px;width:32px;padding:0;font-size:14px}
+.upd-err{color:var(--red)!important}
 .visually-hidden:where(:not(:focus-within,:active)){position:absolute!important;clip-path:inset(50%)!important;overflow:hidden!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;border:0!important;white-space:nowrap!important}
 @media(max-width:600px){.pref,.pref.wide{grid-template-columns:minmax(0,1fr)}.sw-grid{grid-template-columns:minmax(0,1fr)}.seg-track{flex-wrap:wrap}.svc-ed-row,.svc-add{grid-template-columns:minmax(0,1fr) auto}.svc-ed-row input:first-child,.svc-add input:first-child{grid-column:1 / -1}}
 </style>
@@ -288,6 +305,7 @@ h2{font-size:16px;margin:10px 0 6px}
  <symbol id="ic-sliders" viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></symbol>
  <symbol id="ic-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
  <symbol id="ic-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></symbol>
+ <symbol id="ic-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></symbol>
 </defs></svg>
 <div class="wrap">
 <header>
@@ -300,6 +318,14 @@ h2{font-size:16px;margin:10px 0 6px}
   <button type="button" class="btn ico" id="config" title="설정" aria-label="설정" aria-haspopup="dialog"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#ic-settings"/></svg></button>
  </div>
 </header>
+<section class="upd-bar" id="updBar" hidden role="status" aria-live="polite">
+ <div class="upd-bar-info"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#ic-download"/></svg><strong id="updBarTitle"></strong><span id="updBarSub"></span></div>
+ <div class="upd-bar-acts">
+  <button type="button" class="btn main" id="updBarInstall">업데이트</button>
+  <button type="button" class="btn ico" id="updBarLink" title="릴리스 노트 보기" aria-label="릴리스 노트 보기"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#ic-external"/></svg></button>
+  <button type="button" class="btn ico" id="updBarDismiss" title="이 버전 알림 닫기" aria-label="이 버전 알림 닫기"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#ic-x"/></svg></button>
+ </div>
+</section>
 <section class="note alert-row" id="err" hidden role="alert"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#ic-alert"/></svg><p id="errText"></p></section>
 <div class="kinds" role="tablist" aria-label="종류">
  <button type="button" role="tab" id="kind-pr" aria-selected="true"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#ic-pr"/></svg>PR</button>
@@ -410,23 +436,31 @@ if (window.fromOld?.settings && !read(localStorage, "settings")) { save(localSto
 const host = (() => {
   const view = mac || window.chrome?.webview, wait = new Map(); let id = 0;
   const hear = m => {
-    if (m.op === "tick") tick(); else if (m.op === "refresh") load({ manual: true }); else if (m.op === "prefs") prefs();
+    if (m.op === "tick") tick();
+    else if (m.op === "refresh") load({ manual: true });
+    else if (m.op === "prefs") prefs(m.section);
+    else if (m.op === "updateState") applyUpdateState(m.state);
     else { wait.get(m.id)?.(m); wait.delete(m.id); }
   };
   if (mac) window.fromApp = hear; else view?.addEventListener("message", e => hear(e.data));
   const post = m => view?.postMessage(JSON.stringify(m));
   const call = (op, m) => new Promise(done => { wait.set(++id, done); post({ op, id, ...m }); });
-  return { on: !!view, post, allow: () => call("allow"), orgs: () => call("orgs"), probeServices: urls => call("probeServices", { urls }), openService: url => post({ op: "openService", url }), review(payload, num, team, must) { return call("review", typeof payload === "string" ? { repo: payload, num, team, must, mode: "team" } : payload); }, gh: (path, input) => call("gh", { path, input }) };
+  return {
+    on: !!view, post,
+    allow: () => call("allow"),
+    orgs: () => call("orgs"),
+    probeServices: urls => call("probeServices", { urls }),
+    openService: url => post({ op: "openService", url }),
+    getUpdateState: () => post({ op: "getUpdateState" }),
+    checkUpdate: (manual = true) => post({ op: "checkUpdate", manual }),
+    installUpdate: () => post({ op: "installUpdate" }),
+    openReleaseUrl: url => post({ op: "openReleaseUrl", url }),
+    review(payload, num, team, must) { return call("review", typeof payload === "string" ? { repo: payload, num, team, must, mode: "team" } : payload); },
+    gh: (path, input) => call("gh", { path, input }),
+  };
 })();
 const OK_ORG = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
-const DEFAULT_SERVICES = [
-  { name: "Picblog", url: "https://picblog.marunaru.com/" },
-  { name: "NiVoca Web", url: "https://nivoca.marunaru.com/" },
-  { name: "NiVoca API", url: "https://nivoca-api.marunaru.com/actuator/health" },
-  { name: "Memo", url: "https://memo.jun-devlog.win/" },
-  { name: "Blog", url: "https://www.jun-devlog.win/" },
-  { name: "Nagoya Trip", url: "https://nagoya-trip.jun-devlog.win/" },
-];
+const DEFAULT_SERVICES = [];
 const defaultServices = () => DEFAULT_SERVICES.map(s => ({ ...s }));
 const validServiceUrl = raw => {
   const v = String(raw || "").trim();
@@ -1127,7 +1161,17 @@ function draw() {
     $("part").textContent = board.error || (board.cut ? "항목이 많아 2,000건까지만 읽었습니다." : "이 계정에 보이는 프로젝트가 없습니다.");
   }
   const rows = visible();
-  $("list").replaceChildren(...(rows.length ? svc ? rows.map(serviceRow) : mile ? mileRows(rows) : rows.map(row) : [el("li", "empty", { pr: "조건에 맞는 PR이 없습니다", issue: "조건에 맞는 이슈가 없습니다", action: "조건에 맞는 실행이 없습니다", deploy: "조건에 맞는 배포가 없습니다", mile: "조건에 맞는 마일스톤이 없습니다", proj: "조건에 맞는 항목이 없습니다", codex: "조건에 맞는 PR이 없습니다", service: cfg.services.length ? "조건에 맞는 서비스가 없습니다" : "등록된 서비스가 없습니다. 엔드포인트에서 추가해 주세요." }[st.kind])]));
+  const emptyItem = () => {
+    if (svc && !cfg.services.length) {
+      const li = el("li", "empty svc-empty"), b = el("button", "btn main");
+      b.type = "button"; b.append(ic("plus"), "서비스 추가");
+      b.onclick = () => prefs("service");
+      li.append(el("p", "", "등록된 서비스가 없습니다."), b);
+      return li;
+    }
+    return el("li", "empty", { pr: "조건에 맞는 PR이 없습니다", issue: "조건에 맞는 이슈가 없습니다", action: "조건에 맞는 실행이 없습니다", deploy: "조건에 맞는 배포가 없습니다", mile: "조건에 맞는 마일스톤이 없습니다", proj: "조건에 맞는 항목이 없습니다", codex: "조건에 맞는 PR이 없습니다", service: "조건에 맞는 서비스가 없습니다" }[st.kind]);
+  };
+  $("list").replaceChildren(...(rows.length ? svc ? rows.map(serviceRow) : mile ? mileRows(rows) : rows.map(row) : [emptyItem()]));
   if (!svc) {
     $("barOrderText").textContent = ordering ? "완료" : "순서"; $("barOrder").setAttribute("aria-pressed", ordering);
     $("barAll").hidden = $("barNone").hidden = ordering;
@@ -1189,7 +1233,7 @@ const USE = [
   ["재리뷰 버튼", "엔진 드롭다운(Codex / Claude)을 고른 뒤 전체는 PR 전체를, diff는 추가된 커밋을 다시 리뷰합니다. 한 번 누르면 확인을 묻고, 5초 안에 한 번 더 눌러야 요청이 나갑니다. 회사 조직(팀 리뷰어)과 개인 저장소(workflow_dispatch / PR 댓글 명령)를 모두 지원합니다."],
   ["마일스톤, 프로젝트", "마일스톤은 저장소별 진행률입니다. 프로젝트는 고른 프로젝트를 상태별로 나눠 보여 줍니다."],
   ["Actions, 배포", "Actions는 돌고 있는 작업과 지금 단계, 배포는 배포 워크플로마다 마지막 실행 하나입니다."],
-  ["서비스", "개인 서비스의 HTTP 응답 상태와 지연 시간(ms)을 확인합니다. 설정의 개인 서비스에서 엔드포인트를 추가·수정·삭제할 수 있습니다."],
+  ["서비스", "서비스의 HTTP 응답 상태와 지연 시간(ms)을 확인합니다. 설정의 서비스에서 엔드포인트를 추가·수정·삭제할 수 있습니다."],
   ["불러올 저장소", "여기서 고른 저장소만 모든 탭에 나오고 다음에도 기억합니다. 줄을 따라 끌면 여러 개를 한 번에 고릅니다."],
   ["저장소 순서", "저장소별 옆의 순서를 누르고, 저장소를 끌거나 ☆를 눌러 점선 위로 올리면 맨 위에 고정됩니다. 마일스톤과 불러올 저장소 목록에도 같은 순서로 나옵니다."],
   ["설정", "화면 이름, 테마, 글자 크기, 보일 탭, 알림, 기준일, GitHub 대상(개인 계정·조직), AI 리뷰 방식을 바꿉니다. AI 리뷰 연동 가이드북과 복사 가능한 템플릿은 설정 → AI 리뷰 안에 있습니다. 이 기기에만 저장됩니다."],
@@ -1279,7 +1323,7 @@ $("barOrder").onclick = () => { ordering = !ordering; draw(); if (ordering && na
 dragOrder($("byRepo"));
 /* ---- 설정: 이 기기에만 저장한다 ---- */
 const tabName = k => $("kind-" + k).textContent.trim();
-const PREF_ICONS = { "화면": "monitor", "탭": "layers", "기준": "sliders", "알림과 갱신": "bell", "GitHub": "building", "AI 리뷰": "codex", "개인 서비스": "service" };
+const PREF_ICONS = { "화면": "monitor", "탭": "layers", "기준": "sliders", "알림과 갱신": "bell", "GitHub": "building", "AI 리뷰": "codex", "서비스": "service", "앱 버전 및 업데이트": "download" };
 const PREFS = [
   ["GitHub", [
     { k: "org", name: "조직 · 개인 계정", why: "바꾸면 저장소 선택과 순서를 비우고 새로 읽습니다.", text: "예: my-company 또는 my-user" },
@@ -1308,7 +1352,58 @@ const inks = []; // 설정 창의 버튼 모양을 지금 값에 맞춘다
 const FACE = document.documentElement.dataset.theme;
 const setPrefNote = msg => { $("prefNoteText").textContent = msg; $("prefNote").hidden = !msg; };
 let orgState = { loading: false, items: [], loaded: false, error: "" }, orgReq = 0, orgPromise = null;
-let renderOrgs = () => {}, renderServicePrefs = () => {}, renderReviewPrefs = () => {};
+let renderOrgs = () => {}, renderServicePrefs = () => {}, renderReviewPrefs = () => {}, renderUpdatePrefs = () => {};
+let upd = { currentVersion: "", status: "idle", latestVersion: "", tagName: "", releaseUrl: "", publishedAt: "", notes: "", canAutoInstall: false, progress: 0, checkedAt: "", message: "", manual: false };
+let updSkipped = String(read(localStorage, "update-skip") || "");
+function formatUpdateClock(iso) {
+  if (!iso) return "";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "";
+  const d = new Date(ms), two = n => String(n).padStart(2, "0");
+  return (d.getMonth() + 1) + "/" + d.getDate() + " " + two(d.getHours()) + ":" + two(d.getMinutes());
+}
+function renderUpdateBanner() {
+  const bar = $("updBar");
+  if (!bar) return;
+  const active = ["downloading", "verifying", "installing"].includes(upd.status);
+  const avail = upd.status === "available" && !!upd.latestVersion && upd.latestVersion !== updSkipped;
+  if (!active && !avail) { bar.hidden = true; return; }
+  bar.hidden = false;
+  const tag = upd.tagName || (upd.latestVersion ? "v" + upd.latestVersion : "새 버전");
+  if (upd.status === "downloading") {
+    $("updBarTitle").textContent = tag + " 다운로드 중" + (upd.progress > 0 ? " " + upd.progress + "%" : "…");
+    $("updBarSub").textContent = "";
+  } else if (upd.status === "verifying") {
+    $("updBarTitle").textContent = tag + " 검증 중…";
+    $("updBarSub").textContent = "";
+  } else if (upd.status === "installing") {
+    $("updBarTitle").textContent = "업데이트 적용 및 재시작 중…";
+    $("updBarSub").textContent = "";
+  } else {
+    $("updBarTitle").textContent = tag + " 업데이트";
+    $("updBarSub").textContent = upd.notes || "";
+  }
+  const inst = $("updBarInstall");
+  inst.hidden = !upd.canAutoInstall || active;
+  inst.disabled = active;
+  $("updBarLink").hidden = !upd.releaseUrl;
+  $("updBarDismiss").hidden = active;
+}
+function applyUpdateState(next) {
+  if (!next || typeof next !== "object") return;
+  upd = { ...upd, ...next };
+  renderUpdateBanner();
+  renderUpdatePrefs();
+}
+$("updBarInstall").onclick = () => host.installUpdate();
+$("updBarLink").onclick = () => host.openReleaseUrl(upd.releaseUrl);
+$("updBarDismiss").onclick = () => {
+  if (upd.latestVersion) {
+    updSkipped = upd.latestVersion;
+    save(localStorage, "update-skip", updSkipped);
+  }
+  renderUpdateBanner();
+};
 /* 폼 오류 접근성: :user-invalid와 aria-invalid·aria-describedby·polite 라이브 리전을 동기화한다 */
 const formAnnouncer = el("div", "visually-hidden");
 formAnnouncer.setAttribute("aria-live", "polite");
@@ -1590,12 +1685,13 @@ function prefs(focusSection) {
     }
     const svcSec = el("section", "pref-sec"); svcSec.id = "pref-sec-service";
     const svcH = el("h3", "pref-h"), svcCard = el("div", "pref-card"), svcEd = el("div", "svc-ed");
-    svcH.append(ic("service"), "개인 서비스");
+    svcH.append(ic("service"), "서비스");
     const svcList = el("div"), svcErr = el("p", "svc-err");
     svcList.style.display = "flex"; svcList.style.flexDirection = "column"; svcList.style.gap = "6px";
     svcErr.id = "svc-add-err";
     const svcAdd = el("form", "svc-add");
     const addName = el("input"), addUrl = el("input"), addBtn = el("button", "btn");
+    addName.id = "svcAddName";
     addName.type = "text"; addName.maxLength = 40; addName.placeholder = "서비스 이름"; addName.setAttribute("aria-label", "새 서비스 이름"); addName.required = true; addName.autocomplete = "off"; addName.spellcheck = false; addName.dataset.error = "svc-add-err";
     addUrl.type = "url"; addUrl.maxLength = 2048; addUrl.placeholder = "https://example.com/"; addUrl.setAttribute("aria-label", "새 서비스 URL"); addUrl.required = true; addUrl.pattern = "https?://.+"; addUrl.autocomplete = "off"; addUrl.spellcheck = false; addUrl.dataset.error = "svc-add-err";
     addBtn.type = "submit"; addBtn.append(ic("plus"), "추가");
@@ -1635,11 +1731,10 @@ function prefs(focusSection) {
     addName.addEventListener("input", () => addName.setCustomValidity(""));
     addUrl.addEventListener("input", () => { addUrl.setCustomValidity(""); updateSvcErrText(); });
     svcAdd.append(addName, addUrl, addBtn);
-    const svcFoot = el("div", "svc-foot"), svcRestore = el("button", "btn");
-    svcRestore.type = "button"; svcRestore.append(ic("reset"), "기본 목록 복원");
-    svcRestore.onclick = () => saveServicesList(defaultServices());
-    svcFoot.append(el("p", "hint", "이 기기에만 저장되며 네이티브 HTTP로 상태를 확인합니다."), svcRestore);
+    const svcFoot = el("div", "svc-foot");
+    svcFoot.append(el("p", "hint", "이 기기에만 저장되며 네이티브 HTTP로 상태를 확인합니다."));
     renderServicePrefs = () => {
+      svcAdd.classList.toggle("first", cfg.services.length === 0);
       svcList.replaceChildren(...cfg.services.map((s, idx) => {
         const row = el("div", "svc-ed-row"), nIn = el("input"), uIn = el("input"), del = el("button", "btn ico");
         nIn.type = "text"; nIn.maxLength = 40; nIn.value = s.name; nIn.setAttribute("aria-label", s.name + " 이름"); nIn.autocomplete = "off"; nIn.spellcheck = false;
@@ -1670,16 +1765,88 @@ function prefs(focusSection) {
     svcCard.append(svcEd);
     svcSec.append(svcH, svcCard);
     body.append(svcSec);
+    body.append(buildUpdatePrefsSection());
   }
-  setPrefNote(""); wear(); $("prefs").showModal(); body.scrollTop = 0;
+  setPrefNote(""); wear(); renderUpdatePrefs();
+  if ($("guide").open) $("guide").close();
+  if (!$("prefs").open) $("prefs").showModal();
+  body.scrollTop = 0;
   if (focusSection === "service") {
     const target = $("pref-sec-service");
     if (target) target.scrollIntoView({ block: "start" });
+    $("svcAddName")?.focus({ preventScroll: true });
   } else if (focusSection === "review") {
     const target = $("pref-sec-review");
     if (target) target.scrollIntoView({ block: "start" });
+  } else if (focusSection === "update") {
+    const target = $("pref-sec-update");
+    if (target) target.scrollIntoView({ block: "nearest" });
   }
+  if (host.on) host.getUpdateState();
   if (host.on && !orgState.loading) loadOrgs();
+}
+function buildUpdatePrefsSection() {
+  const sec = el("section", "pref-sec"); sec.id = "pref-sec-update";
+  const h = el("h3", "pref-h"), card = el("div", "pref-card");
+  h.append(ic("download"), "앱 버전 및 업데이트");
+  const row = el("div", "pref"), say = el("div");
+  const verTitle = el("b", "", "GH Status");
+  const statusEl = el("p", "hint", "최신 릴리스를 확인합니다.");
+  statusEl.id = "updStatusText";
+  say.append(verTitle, statusEl);
+  const acts = el("div", "upd-acts");
+  const checkBtn = el("button", "btn");
+  checkBtn.type = "button"; checkBtn.id = "updCheckBtn";
+  checkBtn.append(ic("refresh"), "업데이트 확인");
+  checkBtn.onclick = () => host.checkUpdate(true);
+  const installBtn = el("button", "btn main");
+  installBtn.type = "button"; installBtn.id = "updInstallBtn";
+  installBtn.append(ic("download"), "지금 업데이트");
+  installBtn.hidden = true;
+  installBtn.onclick = () => host.installUpdate();
+  const linkBtn = el("button", "btn ico");
+  linkBtn.type = "button"; linkBtn.id = "updLinkBtn";
+  linkBtn.title = "릴리스 노트 보기"; linkBtn.setAttribute("aria-label", "릴리스 노트 보기");
+  linkBtn.append(ic("external"));
+  linkBtn.hidden = true;
+  linkBtn.onclick = () => host.openReleaseUrl(upd.releaseUrl);
+  acts.append(checkBtn, installBtn, linkBtn);
+  row.append(say, acts);
+  card.append(row);
+  sec.append(h, card);
+
+  renderUpdatePrefs = () => {
+    verTitle.textContent = "GH Status" + (upd.currentVersion ? " v" + upd.currentVersion : "");
+    const busyUpd = ["checking", "downloading", "verifying", "installing"].includes(upd.status);
+    checkBtn.disabled = busyUpd || !host.on;
+    checkBtn.classList.toggle("spin", upd.status === "checking");
+    const avail = upd.status === "available" && upd.canAutoInstall;
+    installBtn.hidden = !avail;
+    installBtn.disabled = busyUpd;
+    linkBtn.hidden = !upd.releaseUrl || (!avail && upd.status !== "error" && upd.status !== "upToDate");
+    statusEl.classList.toggle("upd-err", upd.status === "error");
+    const tag = upd.tagName || (upd.latestVersion ? "v" + upd.latestVersion : "새 버전");
+    const whenTxt = formatUpdateClock(upd.checkedAt);
+    if (upd.status === "checking") {
+      statusEl.textContent = "업데이트 확인 중…";
+    } else if (upd.status === "downloading") {
+      statusEl.textContent = tag + " 다운로드 중…" + (upd.progress > 0 ? " " + upd.progress + "%" : "");
+    } else if (upd.status === "verifying") {
+      statusEl.textContent = "서명 및 버전 검증 중…";
+    } else if (upd.status === "installing") {
+      statusEl.textContent = "업데이트 적용 및 재시작 중…";
+    } else if (upd.status === "available") {
+      statusEl.textContent = tag + " 사용 가능" + (upd.notes ? " · " + upd.notes : "");
+    } else if (upd.status === "upToDate") {
+      statusEl.textContent = "최신 버전입니다" + (whenTxt ? " · " + whenTxt + " 확인" : "");
+    } else if (upd.status === "error") {
+      statusEl.textContent = upd.message || "업데이트를 확인하지 못했습니다.";
+    } else {
+      statusEl.textContent = whenTxt ? whenTxt + " 확인" : "GitHub 릴리스에서 새 버전을 확인합니다.";
+    }
+  };
+  inks.push(renderUpdatePrefs);
+  return sec;
 }
 function copyText(text, btn) {
   const done = () => {
@@ -1914,16 +2081,23 @@ jobs:
   inks.push(renderReviewPrefs);
   return sec;
 }
+$("config").title = mac ? "설정 (⌘,)" : "설정 (Ctrl+,)";
 $("config").onclick = () => prefs();
 $("reviewManage").onclick = () => prefs("review");
 $("svcManage").onclick = () => prefs("service");
 $("prefClose").onclick = () => $("prefs").close();
 $("prefs").onclick = e => { if (e.target === $("prefs")) $("prefs").close(); };
+addEventListener("keydown", e => {
+  if (e.key === "," && !e.altKey && !e.shiftKey && ((mac && e.metaKey && !e.ctrlKey) || (!mac && e.ctrlKey && !e.metaKey))) {
+    e.preventDefault();
+    prefs();
+  }
+});
 let sure;
 $("prefReset").onclick = () => { // 두 번 눌러야 지운다. 조직과 저장소 선택은 그대로 둔다
   const txt = $("prefResetText"), back = () => { clearTimeout(sure); sure = 0; txt.textContent = "처음 값으로"; };
   if (!sure) { txt.textContent = "한 번 더 누르면 되돌립니다"; sure = setTimeout(back, 4000); return; }
-  back(); Object.assign(cfg, basic(), { org: ORG, ownerTypes: cfg.ownerTypes, review: cfg.review }); save(localStorage, "settings", cfg);
+  back(); Object.assign(cfg, basic(), { org: ORG, ownerTypes: cfg.ownerTypes, review: cfg.review, services: cfg.services }); save(localStorage, "settings", cfg);
   wear(); pace(); draw(); tray();
 };
 /* ---- 알림: 처음 읽은 것을 기준으로 삼고, 그 뒤에 달라진 것만 알린다 ---- */
@@ -2883,6 +3057,7 @@ if (cfg.start) st.kind = cfg.start;
 if (captureCodexOpen) st.kind = "codex";
 if (KINDS.includes(ask.get("kind"))) st.kind = ask.get("kind");
 wear(); pin(); hydrateCaches(); draw(); tray();
+if (host.on) host.getUpdateState();
 if (capturePrefs) {
   prefs();
   Promise.all([ORG ? load().catch(console.error) : Promise.resolve(), orgPromise || Promise.resolve()])

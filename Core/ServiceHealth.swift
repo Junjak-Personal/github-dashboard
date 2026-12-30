@@ -1,19 +1,12 @@
 import Foundation
 
-/// 개인 서비스 헬스 체크 대상 엔드포인트.
+/// 서비스 헬스 체크 대상 엔드포인트.
 struct ServiceEndpoint: Codable, Equatable, Hashable, Identifiable {
     var id: String { url }
     var name: String
     var url: String
 
-    static let defaults: [ServiceEndpoint] = [
-        ServiceEndpoint(name: "Picblog", url: "https://picblog.marunaru.com/"),
-        ServiceEndpoint(name: "NiVoca Web", url: "https://nivoca.marunaru.com/"),
-        ServiceEndpoint(name: "NiVoca API", url: "https://nivoca-api.marunaru.com/actuator/health"),
-        ServiceEndpoint(name: "Memo", url: "https://memo.jun-devlog.win/"),
-        ServiceEndpoint(name: "Blog", url: "https://www.jun-devlog.win/"),
-        ServiceEndpoint(name: "Nagoya Trip", url: "https://nagoya-trip.jun-devlog.win/"),
-    ]
+    static let defaults: [ServiceEndpoint] = []
 }
 
 /// 서비스 응답 상태: 정상(up), 지연·주의(degraded), 장애(down).
@@ -42,7 +35,7 @@ struct ServiceProbeResult: Codable, Equatable {
     var checkedAt: Date
 }
 
-/// 개인 서비스 URL 검증, Actuator JSON 해석, 상태 판정 로직.
+/// 서비스 URL 검증, Actuator JSON 해석, 상태 판정 로직.
 enum ServiceHealth {
     /// 응답 지연(degraded)으로 간주하는 임계값(ms)
     static let slowThresholdMs = 2000

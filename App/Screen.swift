@@ -30,13 +30,16 @@ final class Screen: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
     var onClearWidget: () -> Void = {}
     var onPin: (Bool) -> Void = { _ in }
     var onTitle: (String) -> Void = { _ in }
+    var onUpdateState: ([String: Any]) -> Void = { _ in }
     private let capture: Capture?
+    private let updater: AppUpdater
     private var timer: Timer?
     private var titles: NSKeyValueObservation?
     private var awake: NSObjectProtocol?
 
     init(capture: Capture?) {
         self.capture = capture
+        self.updater = AppUpdater(capturing: capture != nil)
         let setup = WKWebViewConfiguration()
         setup.setURLSchemeHandler(Page(), forURLScheme: Screen.scheme)
         setup.preferences.inactiveSchedulingPolicy = .none // 창을 닫아 둬도 갱신과 알림이 멈추지 않게
@@ -49,6 +52,10 @@ final class Screen: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         }
         view.navigationDelegate = self
         view.uiDelegate = self
+        updater.onChange = { [weak self] payload in
+            self?.send(["op": "updateState", "state": payload])
+            self?.onUpdateState(payload)
+        }
         titles = view.observe(\.title) { [weak self] view, _ in
             Task { @MainActor in
                 if let title = view.title, !title.isEmpty { self?.onTitle(title) }
@@ -77,6 +84,13 @@ final class Screen: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+        updater.start()
+    }
+
+    func checkForUpdates(manual: Bool) {
+        Task { @MainActor in
+            await updater.checkForUpdates(manual: manual)
+        }
     }
 
     func send(_ message: [String: Any]) {
@@ -150,6 +164,19 @@ final class Screen: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
             onPin(m["on"] as? Bool ?? false)
         case "zoom":
             view.pageZoom = min(max(m["size"] as? Double ?? 1, 0.5), 2)
+        case "getUpdateState":
+            updater.publishState()
+        case "checkUpdate":
+            let manual = m["manual"] as? Bool ?? true
+            Task { @MainActor in
+                await updater.checkForUpdates(manual: manual)
+            }
+        case "installUpdate":
+            Task { @MainActor in
+                await updater.installUpdate()
+            }
+        case "openReleaseUrl":
+            updater.openReleasePage(m["url"] as? String)
         case "loaded":
             if let capture { Task { await save(capture) } }
         default:
