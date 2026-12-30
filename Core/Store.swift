@@ -5,7 +5,7 @@ enum Kind: String, CaseIterable, Identifiable {
     case pr = "PR"
     case issue = "이슈"
     case action = "Actions"
-    case codex = "Codex"
+    case codex = "AI 리뷰"
     var id: String { rawValue }
     var tabs: [String] {
         switch self {
@@ -134,6 +134,7 @@ final class Store: ObservableObject {
         Config.title = title
         self.title = Config.title
         if changed {
+            Config.ownerType = "org"
             clearCacheData(resetWatch: true)
         }
         refresh(manual: true)
@@ -354,7 +355,7 @@ final class Store: ObservableObject {
                 group("review", "리뷰 요청", reviewRows),
                 group("mine", "내 PR", mineRows),
                 group("ready", "머지 가능", readyRows),
-                group("codex", "Codex 대응", codexRows),
+                group("codex", "AI 리뷰", codexRows),
             ]
         )
         _ = try? WidgetStatus.publish(status)

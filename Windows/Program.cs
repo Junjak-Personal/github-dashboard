@@ -175,7 +175,21 @@ namespace GHStatus
                     if (m.TryGetValue("url", out var svcUrl)) ServiceProbe.Open(svcUrl as string);
                     break;
                 case "review":
-                    var asked = await Gh.Review((string)m["repo"], (int)m["num"], (string)m["team"], (bool)m["must"]);
+                    var mode = m.TryGetValue("mode", out var rawMode) ? rawMode as string ?? "team" : "team";
+                    var team = m.TryGetValue("team", out var rawTeam) ? rawTeam as string ?? "" : "";
+                    var must = m.TryGetValue("must", out var rawMust) && rawMust is bool bMust && bMust;
+                    var workflow = m.TryGetValue("workflow", out var rawWf) ? rawWf as string ?? "" : "";
+                    var gitRef = m.TryGetValue("ref", out var rawRef) ? rawRef as string ?? "main" : "main";
+                    var commentBody = m.TryGetValue("commentBody", out var rawBody) ? rawBody as string ?? "" : "";
+                    var inputDict = new Dictionary<string, string>();
+                    if (m.TryGetValue("inputs", out var rawInputs) && rawInputs is Dictionary<string, object> dict)
+                    {
+                        foreach (var kv in dict)
+                        {
+                            if (kv.Value != null) inputDict[kv.Key] = kv.Value.ToString() ?? "";
+                        }
+                    }
+                    var asked = await Gh.Review(mode, (string)m["repo"], (int)m["num"], team, must, workflow, gitRef, inputDict, commentBody);
                     asked["op"] = "gh";
                     asked["id"] = m["id"];
                     Send(asked);

@@ -169,8 +169,12 @@ enum GitHub {
         try await graphql("query{viewer{login}}", [:], as: ViewerData.self).viewer.login ?? ""
     }
 
+    private static var ownerQualifier: String {
+        (Config.ownerType == "user" ? "user:" : "org:") + Config.org
+    }
+
     static func pullRequests() async throws -> [Item] {
-        try await search("is:pr is:open archived:false org:" + Config.org, fields: prFields, page: 50, cap: 1000).rows
+        try await search("is:pr is:open archived:false " + ownerQualifier, fields: prFields, page: 50, cap: 1000).rows
     }
 
     static func issues(who: String, repos: [String]) async throws -> IssueList {
@@ -179,7 +183,7 @@ enum GitHub {
             let part = repos[start..<min(start + 5, repos.count)]
             groups.append(part.map { "repo:" + Config.org + "/" + $0 }.joined(separator: " "))
         }
-        if groups.isEmpty { groups = ["org:" + Config.org] }
+        if groups.isEmpty { groups = [ownerQualifier] }
         var list = IssueList()
         for group in groups {
             let q = "is:issue is:open archived:false " + group + " " + who + " sort:updated-desc"
@@ -191,23 +195,29 @@ enum GitHub {
     }
 
     private struct RepoData: Decodable {
-        struct Org: Decodable {
+        struct Owner: Decodable {
             struct Repos: Decodable { var pageInfo: Page; var nodes: [Name?] }
+            var __typename: String?
             var repositories: Repos
         }
-        var organization: Org?
+        var repositoryOwner: Owner?
+        var organization: Owner?
     }
 
-    /// 최근 푸시된 순서
+    /// 최근 푸시된 순서 (Organization · User 공용)
     static func repositories() async throws -> [String] {
-        let query = "query($o:String!,$c:String){organization(login:$o){repositories(first:100,after:$c,isArchived:false,orderBy:{field:PUSHED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{name}}}}"
+        let query = "query($o:String!,$c:String){repositoryOwner(login:$o){__typename ... on Organization{repositories(first:100,after:$c,isArchived:false,orderBy:{field:PUSHED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{name}}} ... on User{repositories(first:100,after:$c,ownerAffiliations:[OWNER],isArchived:false,orderBy:{field:PUSHED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{name}}}}}"
         var names: [String] = []
         var cursor: String?
         while true {
             var vars: [String: Any] = ["o": Config.org]
             if let cursor { vars["c"] = cursor }
             let data = try await graphql(query, vars, as: RepoData.self)
-            guard let repos = data.organization?.repositories else { return names }
+            guard let owner = data.repositoryOwner ?? data.organization else { return names }
+            if let kind = owner.__typename {
+                Config.ownerType = kind == "User" ? "user" : "org"
+            }
+            let repos = owner.repositories
             names += repos.nodes.compactMap { $0?.name }
             cursor = repos.pageInfo.endCursor
             if !repos.pageInfo.hasNextPage || cursor == nil { return names }
@@ -242,17 +252,30 @@ enum GitHub {
             let comments = (thread.comments?.nodes ?? []).compactMap { $0 }
             var state = CodexState()
             for (index, comment) in comments.enumerated().reversed() {
-                guard let review = CodexReview.parse(comment.body) else { continue }
-                state.review = review
-                state.at = comment.createdAt
-                state.url = comment.url
-                if let commit = thread.commits?.nodes.first.flatMap({ $0 })?.commit {
-                    // 커밋 번호가 없으면 시각으로 견준다
-                    state.pushed = review.commit.map { !commit.oid.hasPrefix($0) } ?? (commit.committedDate > comment.createdAt)
+                switch CodexReview.parseComment(comment.body, at: comment.createdAt, url: comment.url) {
+                case .waiting(let w):
+                    if state.waiting == nil && state.notice == nil {
+                        state.waiting = w
+                    }
+                case .notice(let n):
+                    if state.notice == nil {
+                        state.notice = n
+                    }
+                case .review(let review):
+                    state.review = review
+                    state.at = comment.createdAt
+                    state.url = comment.url
+                    if let commit = thread.commits?.nodes.first.flatMap({ $0 })?.commit {
+                        // 커밋 번호가 없으면 시각으로 견준다
+                        state.pushed = review.commit.map { !commit.oid.hasPrefix($0) } ?? (commit.committedDate > comment.createdAt)
+                    }
+                    let owner = thread.author?.login
+                    state.replied = comments[(index + 1)...].contains { $0.author?.login == owner }
+                    break
+                case .none:
+                    continue
                 }
-                let owner = thread.author?.login
-                state.replied = comments[(index + 1)...].contains { $0.author?.login == owner }
-                break
+                if state.review != nil { break }
             }
             result[url] = state
         }

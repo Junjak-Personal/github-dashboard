@@ -8,7 +8,7 @@ enum Gh {
         var err = ""
     }
 
-    private static let runs = #"^repos/[\w.-]+/[\w.-]+/actions/(runs(/[0-9]+/jobs)?|workflows(/([0-9]+|codex-review\.yml)/runs)?)\?per_page=[0-9]+$"#
+    private static let runs = #"^repos/[\w.-]+/[\w.-]+/actions/(runs(/[0-9]+/jobs)?|workflows(/([0-9]+|[A-Za-z0-9._-]+\.ya?ml)/runs)?)\?per_page=[0-9]+$"#
     private static let query = #"^\{"query":"query[({]"#
 
     private static func fits(_ text: String, _ rule: String) -> Bool {
@@ -19,14 +19,24 @@ enum Gh {
         if path == "graphql", let input, input.prefix(40).range(of: query, options: .regularExpression) != nil {
             return await start(["api", "graphql", "--input", "-"], input: Data(input.utf8))
         }
-        guard fits(path, runs) else { return Reply(code: 1, err: "허용하지 않은 요청입니다") }
+        guard !path.contains(".."), fits(path, runs) else { return Reply(code: 1, err: "허용하지 않은 요청입니다") }
         return await start(["api", path])
     }
 
-    /// 로그인된 gh 계정의 소속 조직 목록을 조회한다(페이지네이션 포함).
+    /// 로그인된 gh 계정의 개인 계정과 소속 조직 목록을 조회한다(페이지네이션 포함).
     static func orgs() async -> Reply {
         var seen = Set<String>()
         var items: [[String: String]] = []
+        var personal: [String: String]?
+
+        let me = await start(["api", "user"])
+        if me.code != 0 { return me }
+        if let obj = try? JSONSerialization.jsonObject(with: Data(me.out.utf8)) as? [String: Any],
+           let login = obj["login"] as? String, !login.isEmpty {
+            personal = ["login": login, "description": obj["name"] as? String ?? "", "type": "user"]
+            seen.insert(login.lowercased())
+        }
+
         for page in 1...20 {
             let reply = await start(["api", "user/orgs?per_page=100&page=\(page)"])
             if reply.code != 0 { return reply }
@@ -37,29 +47,85 @@ enum Gh {
                 guard let obj = entry as? [String: Any],
                       let login = obj["login"] as? String, !login.isEmpty else { continue }
                 if seen.insert(login.lowercased()).inserted {
-                    items.append(["login": login, "description": obj["description"] as? String ?? ""])
+                    items.append(["login": login, "description": obj["description"] as? String ?? "", "type": "org"])
                 }
             }
             if list.count < 100 { break }
         }
         items.sort { ($0["login"] ?? "").localizedCaseInsensitiveCompare($1["login"] ?? "") == .orderedAscending }
+        if let personal { items.insert(personal, at: 0) }
         guard let data = try? JSONSerialization.data(withJSONObject: items) else {
             return Reply(code: 1, err: "조직 목록을 만들지 못했습니다")
         }
         return Reply(code: 0, out: String(decoding: data, as: UTF8.self))
     }
 
-    /// Codex 리뷰 팀을 리뷰어에서 뺐다가 다시 지정한다. 다시 지정될 때 리뷰가 돈다.
-    static func review(_ repo: String, _ number: Int, team: String, assigned: Bool) async -> Reply {
-        guard fits(repo, #"^[\w.-]+/[\w.-]+$"#), number > 0, ["codex-review", "codex-diff-review"].contains(team) else {
+    /// AI 리뷰 재요청: 팀 리뷰어 재지정(team), workflow_dispatch(dispatch), PR 댓글 명령(comment)을 지원한다.
+    static func review(
+        mode: String,
+        repo: String,
+        number: Int,
+        team: String,
+        assigned: Bool,
+        workflow: String,
+        ref: String,
+        inputs: [String: String],
+        commentBody: String
+    ) async -> Reply {
+        guard !repo.contains(".."), fits(repo, #"^[\w.-]+/[\w.-]+$"#), number > 0 else {
             return Reply(code: 1, err: "허용하지 않은 요청입니다")
         }
-        let rest = ["repos/\(repo)/pulls/\(number)/requested_reviewers", "-f", "team_reviewers[]=" + team, "--jq", ".number"]
-        let removed = await start(["api", "-X", "DELETE"] + rest)
-        // 이미 지정돼 있는데 빼지 못했으면, 다시 지정해도 리뷰가 돌지 않는다
-        if assigned && removed.code != 0 { return removed }
-        try? await Task.sleep(nanoseconds: 1_500_000_000)
-        return await start(["api", "-X", "POST"] + rest)
+        switch mode.isEmpty ? "team" : mode {
+        case "team":
+            guard fits(team, #"^[a-z0-9][a-z0-9-]{0,63}$"#) else {
+                return Reply(code: 1, err: "허용하지 않은 팀 이름입니다")
+            }
+            let rest = ["repos/\(repo)/pulls/\(number)/requested_reviewers", "-f", "team_reviewers[]=" + team, "--jq", ".number"]
+            let removed = await start(["api", "-X", "DELETE"] + rest)
+            // 이미 지정돼 있는데 빼지 못했으면, 다시 지정해도 리뷰가 돌지 않는다
+            if assigned && removed.code != 0 { return removed }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            return await start(["api", "-X", "POST"] + rest)
+        case "dispatch":
+            guard !workflow.contains(".."), fits(workflow, #"^[A-Za-z0-9._-]+\.ya?ml$"#) else {
+                return Reply(code: 1, err: "허용하지 않은 워크플로 파일명입니다")
+            }
+            let trimmedRef = ref.isEmpty ? "main" : ref
+            guard trimmedRef.count <= 255,
+                  !trimmedRef.hasPrefix("-"),
+                  !trimmedRef.contains(".."),
+                  fits(trimmedRef, #"^[^\s\u{00}-\u{1F}\u{7F}"\\]+$"#) else {
+                return Reply(code: 1, err: "허용하지 않은 브랜치 이름입니다")
+            }
+            var cleanInputs: [String: String] = [:]
+            if let prNum = inputs["pr_number"], fits(prNum, #"^[0-9]{1,10}$"#) {
+                cleanInputs["pr_number"] = prNum
+            }
+            if let runMode = inputs["mode"], ["full", "diff"].contains(runMode) {
+                cleanInputs["mode"] = runMode
+            }
+            if let reviewer = inputs["reviewer"], ["codex", "claude"].contains(reviewer) {
+                cleanInputs["reviewer"] = reviewer
+            }
+            let payload: [String: Any] = ["ref": trimmedRef, "inputs": cleanInputs]
+            guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
+                return Reply(code: 1, err: "요청 본문을 만들지 못했습니다")
+            }
+            return await start(["api", "-X", "POST", "repos/\(repo)/actions/workflows/\(workflow)/dispatches", "--input", "-"], input: body)
+        case "comment":
+            guard (1...80).contains(commentBody.count),
+                  !commentBody.contains("\n"),
+                  !commentBody.contains("\r"),
+                  fits(commentBody, #"^[/@][^\u{00}-\u{1F}\u{7F}]{0,79}$"#) else {
+                return Reply(code: 1, err: "허용하지 않은 댓글 명령입니다")
+            }
+            guard let body = try? JSONSerialization.data(withJSONObject: ["body": commentBody]) else {
+                return Reply(code: 1, err: "요청 본문을 만들지 못했습니다")
+            }
+            return await start(["api", "-X", "POST", "repos/\(repo)/issues/\(number)/comments", "--input", "-", "--jq", ".id"], input: body)
+        default:
+            return Reply(code: 1, err: "허용하지 않은 요청입니다")
+        }
     }
 
     private static func find() -> String? {

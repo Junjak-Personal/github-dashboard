@@ -4,7 +4,9 @@ import os
 import sys
 
 path = sys.argv[2]
-if path.startswith("user/orgs"):
+if path == "user":
+    name = "user"
+elif path.startswith("user/orgs"):
     import urllib.parse
     page = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query).get("page", ["1"])[0]
     if page != "1":
@@ -16,7 +18,7 @@ else:
     if path == "graphql":
         body = sys.stdin.read()
         rules = [("milestones(first", "miles"), ("milestone{url}", "mine"), ("projectsV2(", "projects"), ("ProjectV2{", "board"), ("nodes(ids:", "codex"),
-                 ("organization(", "repos"), ("is:issue", "issues"), ("search(", "prs")]
+                 ("repositoryOwner(", "repos"), ("organization(", "repos"), ("is:issue", "issues"), ("search(", "prs")]
         name = next((n for text, n in rules if text in body), "viewer")
 with open(os.path.join(os.environ["FAKE_GH_DATA"], name + ".json"), encoding="utf-8") as f:
     sys.stdout.write(f.read())

@@ -8,7 +8,11 @@ static class FakeGh
     static int Main(string[] args)
     {
         string path = args[1], name;
-        if (path.StartsWith("user/orgs", StringComparison.Ordinal))
+        if (string.Equals(path, "user", StringComparison.Ordinal))
+        {
+            name = "user";
+        }
+        else if (path.StartsWith("user/orgs", StringComparison.Ordinal))
         {
             if (path.Contains("page=") && !path.EndsWith("page=1", StringComparison.Ordinal) && !path.Contains("page=1&"))
             {
@@ -24,7 +28,7 @@ static class FakeGh
             {
                 string body = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8).ReadToEnd();
                 name = body.Contains("milestones(first") ? "miles" : body.Contains("milestone{url}") ? "mine" : body.Contains("projectsV2(") ? "projects" : body.Contains("ProjectV2{") ? "board"
-                    : body.Contains("nodes(ids:") ? "codex" : body.Contains("organization(") ? "repos"
+                    : body.Contains("nodes(ids:") ? "codex" : (body.Contains("repositoryOwner(") || body.Contains("organization(")) ? "repos"
                     : body.Contains("is:issue") ? "issues" : body.Contains("search(") ? "prs" : "viewer";
             }
         }

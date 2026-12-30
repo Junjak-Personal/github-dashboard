@@ -217,3 +217,147 @@ let badUrlProbe = await ServiceHealth.probe("ftp://invalid.example/", now: baseN
 check(badUrlProbe.status == .down && badUrlProbe.detail == "올바르지 않은 URL", "잘못된 URL 프로브 차단")
 let bridgeDict = ServiceHealth.bridgeDictionary(actuatorUpProbe)
 check(bridgeDict["status"] as? String == "up" && bridgeDict["httpStatus"] as? Int == 200 && bridgeDict["detail"] as? String == "UP", "브리지 JSON 직렬화")
+
+// Codex diff · Claude · 회사 Claude 폴백 · 유연 파싱 · 기다림/안내 댓글 검증
+let diffReview = CodexReview.parse("""
+<!-- codex-diff-review -->
+## Codex 추가 커밋 리뷰
+
+**판정**: 🟡 확인 필요 · 엣지 케이스를 점검하세요.
+
+### 지적
+
+| # | 심각도 | 위치 | 요약 |
+|---|---|---|---|
+| 1 | 낮음 | `x.swift:12` | 주석이 낡았습니다. |
+
+<sub>Codex 추가 커밋 리뷰 · 1234567abc · 1개 파일</sub>
+""")
+check(diffReview?.engine == .codex && diffReview?.scope == .diff && diffReview?.fallback == false, "codex-diff-review 엔진·범위 판별")
+check(diffReview?.commit == "1234567abc", "추가 커밋 리뷰 SHA 추출")
+
+let companyFallback = CodexReview.parse("""
+<!-- codex-review -->
+## Claude 리뷰
+
+Codex 한도에 걸려 Claude가 대신함.
+
+**판정**: 🔴 머지 금지 · 권한 검사가 누락되었습니다.
+
+### 지적
+
+| # | 심각도 | 위치 | 요약 |
+|---|---|---|---|
+| 1 | 높음 | `auth.ts:9` | 역할 확인이 없습니다. |
+
+<sub>Claude 자동 리뷰 · deadbee · 2개 파일</sub>
+""")
+check(companyFallback?.engine == .claude && companyFallback?.fallback == true && companyFallback?.scope == .full, "회사 Claude 폴백 판별")
+check(companyFallback?.engineLabel == "Claude(폴백)" && companyFallback?.commit == "deadbee", "폴백 라벨 및 SHA")
+check(CodexState(review: companyFallback).tags.first?.text == "Claude(폴백) 높음 1", "폴백 배지 접두사")
+
+let directClaude = CodexReview.parse("""
+<!-- claude-diff-review -->
+## Claude 추가 커밋 리뷰
+
+**판정**: 🟢 지적 없음 · 깔끔합니다.
+
+<sub>Claude 추가 커밋 리뷰 · feedface1234</sub>
+""")
+check(directClaude?.engine == .claude && directClaude?.fallback == false && directClaude?.scope == .diff, "직접 claude-diff-review 판별")
+check(directClaude?.engineLabel == "Claude" && directClaude?.commit == "feedface1234", "직접 Claude 라벨 및 SHA")
+check(CodexState(review: directClaude).tags.isEmpty, "직접 Claude 지적 없음 배지 숨김")
+
+let looseClaude = CodexReview.parse("<!-- claude-review -->\n**Verdict**: 🟢 LGTM, no issues found.\n<!-- commit=abcdef9 -->")
+check(looseClaude?.engine == .claude && looseClaude?.level == .green && looseClaude?.commit == "abcdef9", "strictFormat false 유연 파싱")
+check(CodexReview.parse("<!-- claude-review -->\n**Verdict**: 🟢 LGTM", strictFormat: true) == nil, "strictFormat true 엄격 파싱")
+
+// 기다림·한도·시간초과·실패·건너뜀 댓글이 앞선 유효 판정을 덮지 않음
+let waitParsed = CodexReview.parseComment("<!-- claude-review-waiting -->\nClaude 리뷰 대기 중", at: baseNow, url: "https://github.com/acme/app/pull/9#w")
+if case .waiting(let w) = waitParsed {
+    check(w.engine == .claude && w.scope == .full && w.label == "Claude 리뷰 대기 중", "기다림 마커 파싱")
+} else {
+    check(false, "기다림 마커 파싱 실패")
+}
+
+for (snippet, expectedKind) in [
+    ("<!-- codex-review -->\n한도 초과로 리뷰를 건너뛰었습니다.", CodexState.NoticeKind.limit),
+    ("<!-- claude-review -->\n리뷰가 시간 초과되었습니다.", CodexState.NoticeKind.timeout),
+    ("<!-- claude-review -->\n리뷰 실행 실패로 종료되었습니다.", CodexState.NoticeKind.failed),
+    ("<!-- codex-review -->\n앞 리뷰와 같은 커밋(8519452)이라 다시 리뷰하지 않았습니다.", CodexState.NoticeKind.same),
+    ("<!-- claude-review -->\n변경 사항이 없습니다.", CodexState.NoticeKind.none),
+    ("<!-- codex-review -->\n변경 크기 초과로 리뷰를 건너뛰었습니다.", CodexState.NoticeKind.large),
+] {
+    if case .notice(let n) = CodexReview.parseComment(snippet, at: baseNow) {
+        check(n.kind == expectedKind, "안내 댓글 분류: \(expectedKind.rawValue)")
+    } else {
+        check(false, "안내 댓글 분류 실패: \(expectedKind.rawValue)")
+    }
+}
+
+// SnapshotCache 구버전 JSON(engine/fallback/scope/waiting/notice 누락) 하위 호환
+let legacySnapFile = FileManager.default.temporaryDirectory.appendingPathComponent("ghstatus-legacy-snap-\(UUID().uuidString).json")
+defer { try? FileManager.default.removeItem(at: legacySnapFile) }
+let legacyJSON = """
+{"v":1,"org":"acme","me":"lee","savedAt":"2026-12-24T16:30:00Z","prs":[],"codex":{"https://github.com/acme/app/pull/1":{"level":"🔴","counts":{"높음":1},"leftover":0,"commit":"abcdef1","at":"2026-12-24T16:00:00Z","url":"https://github.com/acme/app/pull/1#c1","pushed":false,"replied":false}},"codexRead":{}}
+"""
+try Data(legacyJSON.utf8).write(to: legacySnapFile)
+let legacyRestored = SnapshotCache.read(org: "acme", me: "lee", now: baseNow, from: legacySnapFile)
+let legacyState = legacyRestored?.restoredCodex["https://github.com/acme/app/pull/1"]
+check(legacyState?.review?.engine == .codex && legacyState?.review?.fallback == false && legacyState?.review?.scope == .full, "구버전 SnapshotCache 디코딩 하위 호환")
+check(legacyState?.waiting == nil && legacyState?.notice == nil, "구버전 SnapshotCache 신규 optional 필드 nil 복원")
+// 새 필드(engine/fallback/scope/waiting/notice)가 포함된 최신 캐시도 왕복 복원 검증
+let waitingState = CodexState(
+    review: companyFallback,
+    at: baseNow,
+    url: pulls[0].url + "#c",
+    pushed: false,
+    replied: false,
+    waiting: CodexState.Waiting(engine: .claude, scope: .diff, at: baseNow, url: pulls[0].url + "#w"),
+    notice: CodexState.Notice(kind: .limit, engine: .codex, scope: .full, at: baseNow, url: pulls[0].url + "#n", text: "한도 초과")
+)
+let richSnap = SnapshotCache(org: "acme", me: "lee", savedAt: baseNow, prs: pulls, codex: [pulls[0].url: waitingState], codexRead: [:])
+try richSnap.write(to: snapFile)
+let richRestored = SnapshotCache.read(org: "acme", me: "lee", now: baseNow, from: snapFile)?.restoredCodex[pulls[0].url]
+check(richRestored?.review?.engine == .claude && richRestored?.review?.fallback == true, "확장 캐시 엔진·폴백 왕복 복원")
+check(richRestored?.waiting?.label == "Claude diff 리뷰 대기 중" && richRestored?.notice?.kind == .limit, "확장 캐시 대기·안내 왕복 복원")
+
+// repositoryOwner 기반 Organization · User 분기 검증
+Config.org = "personal-user"
+Config.ownerType = "org"
+let userRepos = try await GitHub.repositories()
+check(userRepos == ["app", "web"] && Config.ownerType == "user", "repositoryOwner User 자동 감지")
+Config.org = "acme"
+let orgRepos = try await GitHub.repositories()
+check(orgRepos == ["app", "web"] && Config.ownerType == "org", "repositoryOwner Organization 자동 감지")
+
+// 최신 waiting/notice 댓글이 앞선 유효 판정을 덮어쓰지 않음 (GitHub.codex 통합 검증)
+let preservedItem = Item(node: "P3", repo: "app", num: 3, title: "보존", url: "https://github.com/acme/app/pull/3", who: "kim", created: baseNow, updated: baseNow)
+let preservedMap = try await GitHub.codex([preservedItem])
+let preservedState = preservedMap[preservedItem.url]
+check(preservedState?.review?.level == .red && preservedState?.notice?.kind == .limit, "notice 댓글 이후에도 앞선 유효 판정 유지")
+check(preservedState?.waiting?.engine == .claude && preservedState?.waiting?.label == "Claude 리뷰 대기 중", "최신 waiting 마커 상태 보존")
+check(preservedState?.tags.map(\.text).contains("Claude 리뷰 대기 중") == true, "waiting 배지 상시 표시")
+check(preservedState?.tags.map(\.text).contains("Codex 한도 초과") == true, "limit 배지 상시 표시")
+check(preservedState?.tags.map(\.text).contains("Codex 높음 1") == true, "이전 유효 판정 배지 함께 유지")
+
+// 단순 건너뜀(same/none) notice는 기본·간결 tags 모두에서 숨김, 주의 notice는 표시
+let sameState = CodexState(
+    review: companyFallback,
+    notice: CodexState.Notice(kind: .same, engine: .codex, scope: .full, at: baseNow, url: nil, text: "같은 커밋")
+)
+let noneState = CodexState(
+    review: nil,
+    notice: CodexState.Notice(kind: .none, engine: .claude, scope: .full, at: baseNow, url: nil, text: "변경 없음")
+)
+check(!sameState.tags.contains { $0.text.contains("같은 커밋") } && !sameState.tags(compact: true).contains { $0.text.contains("같은 커밋") }, "same notice 기본·간결 배지 숨김")
+check(noneState.tags.isEmpty && noneState.tags(compact: true).isEmpty, "none notice 기본·간결 배지 숨김")
+for (kind, expected) in [
+    (CodexState.NoticeKind.limit, "Codex 한도 초과"),
+    (CodexState.NoticeKind.timeout, "Codex 시간 초과"),
+    (CodexState.NoticeKind.failed, "Codex 리뷰 실패"),
+    (CodexState.NoticeKind.large, "변경 크기 초과로 건너뜀"),
+] {
+    let st = CodexState(review: nil, notice: CodexState.Notice(kind: kind, engine: .codex, scope: .full, at: baseNow, url: nil, text: nil))
+    check(st.tags.map(\.text) == [expected], "주의 notice 배지 표시: \(kind.rawValue)")
+}

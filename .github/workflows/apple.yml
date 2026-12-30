@@ -57,7 +57,7 @@ jobs:
             grep -qE "$2" "shots/$1.png.txt" || { echo "$1 화면에 목록이 없습니다"; exit 1; }
           }
           check pr "목록 조회 속도 개선|로그인 화면 오류 수정"
-          check codex "만료 시각을 확인하지 않습니다"
+          check codex "자세히 보기"
           check mile "P2 화면 정리"
           check action "실행 중"
           check proj "로그인 고치기"
