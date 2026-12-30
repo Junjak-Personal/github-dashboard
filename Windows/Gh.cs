@@ -104,6 +104,10 @@ namespace GHStatus
             return await Start(graphql ? "api graphql --input -" : "api \"" + path + "\"", graphql ? input : null);
         }
 
+        /// <summary>앱 업데이트 확인용: 기존 gh 로그인 인증으로 고정된 저장소의 최신 릴리스 JSON만 읽는다.</summary>
+        public static Task<Dictionary<string, object>> LatestRelease() =>
+            Start("api \"repos/" + AppUpdater.Repo + "/releases/latest\"", null);
+
         /// <summary>로그인된 gh 계정의 개인 계정과 소속 조직 목록을 조회한다(페이지네이션 포함).</summary>
         public static async Task<Dictionary<string, object>> Orgs()
         {

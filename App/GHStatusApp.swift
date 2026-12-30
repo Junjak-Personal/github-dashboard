@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var window: NSWindow?
     private var screen: Screen?
     private var tray = Tray()
+    private var availableUpdateTag: String?
     private let popover = NSPopover()
     private let popoverModel = PopoverModel()
     private var capturing = false
@@ -43,6 +44,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         screen.onClearWidget = { [weak self] in self?.clearWidget() }
         screen.onPin = { [weak self] in self?.pin($0) }
         screen.onTitle = { [weak self] in self?.window?.title = $0 }
+        screen.onUpdateState = { [weak self] state in
+            let st = state["status"] as? String
+            let tag = state["tagName"] as? String
+            self?.availableUpdateTag = (st == "available" && !(tag ?? "").isEmpty) ? tag : nil
+        }
         self.screen = screen
 
         popover.behavior = .transient
@@ -199,6 +205,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         menu.addItem(.separator())
         add(menu, "창 열기", #selector(open))
         add(menu, "지금 갱신", #selector(refresh))
+        add(menu, "설정…", #selector(openSettings))
+        let updateTitle = availableUpdateTag.map { "업데이트 확인… (\($0))" } ?? "업데이트 확인…"
+        add(menu, updateTitle, #selector(checkForUpdates))
         add(menu, "로그인할 때 자동 실행", #selector(toggleLogin)).state = SMAppService.mainApp.status == .enabled ? .on : .off
         menu.addItem(.separator())
         add(menu, "종료", #selector(quit))
@@ -221,6 +230,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         screen?.send(["op": "refresh"])
     }
 
+    @objc private func openSettings() {
+        open()
+        screen?.send(["op": "prefs"])
+    }
+
+    @objc private func checkForUpdates() {
+        open()
+        screen?.send(["op": "prefs", "section": "update"])
+        screen?.checkForUpdates(manual: true)
+    }
+
     @objc private func quit() {
         NSApp.terminate(nil)
     }
@@ -239,28 +259,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// 입력 칸의 복사·붙여넣기와 창 단축키는 이 메뉴가 있어야 듣는다
     private func mainMenu() -> NSMenu {
         let bar = NSMenu()
-        func menu(_ title: String, _ lines: [(String, Selector, String)]) {
+        func menu(_ title: String, _ lines: [(String, Selector?, String, AnyObject?)]) {
             let top = NSMenuItem()
             let list = NSMenu(title: title)
-            for (name, action, key) in lines { list.addItem(NSMenuItem(title: name, action: action, keyEquivalent: key)) }
+            for (name, action, key, target) in lines {
+                if name == "---" {
+                    list.addItem(.separator())
+                    continue
+                }
+                let item = NSMenuItem(title: name, action: action, keyEquivalent: key)
+                item.target = target
+                list.addItem(item)
+            }
             top.submenu = list
             bar.addItem(top)
         }
         menu("GH Status", [
-            ("지금 갱신", #selector(refresh), "r"),
-            ("GH Status 가리기", #selector(NSApplication.hide(_:)), "h"),
-            ("GH Status 종료", #selector(NSApplication.terminate(_:)), "q"),
+            ("설정…", #selector(openSettings), ",", self),
+            ("업데이트 확인…", #selector(checkForUpdates), "", self),
+            ("---", nil, "", nil),
+            ("지금 갱신", #selector(refresh), "r", self),
+            ("---", nil, "", nil),
+            ("GH Status 가리기", #selector(NSApplication.hide(_:)), "h", nil),
+            ("GH Status 종료", #selector(NSApplication.terminate(_:)), "q", nil),
         ])
         menu("편집", [
-            ("실행 취소", Selector(("undo:")), "z"),
-            ("오려두기", #selector(NSText.cut(_:)), "x"),
-            ("복사", #selector(NSText.copy(_:)), "c"),
-            ("붙여넣기", #selector(NSText.paste(_:)), "v"),
-            ("전체 선택", #selector(NSText.selectAll(_:)), "a"),
+            ("실행 취소", Selector(("undo:")), "z", nil),
+            ("오려두기", #selector(NSText.cut(_:)), "x", nil),
+            ("복사", #selector(NSText.copy(_:)), "c", nil),
+            ("붙여넣기", #selector(NSText.paste(_:)), "v", nil),
+            ("전체 선택", #selector(NSText.selectAll(_:)), "a", nil),
         ])
         menu("창", [
-            ("닫기", #selector(NSWindow.performClose(_:)), "w"),
-            ("최소화", #selector(NSWindow.performMiniaturize(_:)), "m"),
+            ("닫기", #selector(NSWindow.performClose(_:)), "w", nil),
+            ("최소화", #selector(NSWindow.performMiniaturize(_:)), "m", nil),
         ])
         return bar
     }

@@ -23,5 +23,5 @@ jobs:
       - name: Test
         run: |
           swift --version
-          swiftc Core/Codex.swift Core/Config.swift Core/GitHub.swift Core/Links.swift Core/ServiceHealth.swift Core/SnapshotCache.swift Core/Tags.swift Core/Tag.swift Core/WidgetStatus.swift tests/*.swift -o "$RUNNER_TEMP/core-test"
+          swiftc Core/AppUpdate.swift Core/Codex.swift Core/Config.swift Core/GitHub.swift Core/Links.swift Core/ServiceHealth.swift Core/SnapshotCache.swift Core/Tags.swift Core/Tag.swift Core/WidgetStatus.swift tests/*.swift -o "$RUNNER_TEMP/core-test"
           "$RUNNER_TEMP/core-test"

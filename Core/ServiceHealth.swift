@@ -1,6 +1,6 @@
 import Foundation
 
-/// 개인 서비스 헬스 체크 대상 엔드포인트.
+/// 서비스 헬스 체크 대상 엔드포인트.
 struct ServiceEndpoint: Codable, Equatable, Hashable, Identifiable {
     var id: String { url }
     var name: String
@@ -42,7 +42,7 @@ struct ServiceProbeResult: Codable, Equatable {
     var checkedAt: Date
 }
 
-/// 개인 서비스 URL 검증, Actuator JSON 해석, 상태 판정 로직.
+/// 서비스 URL 검증, Actuator JSON 해석, 상태 판정 로직.
 enum ServiceHealth {
     /// 응답 지연(degraded)으로 간주하는 임계값(ms)
     static let slowThresholdMs = 2000

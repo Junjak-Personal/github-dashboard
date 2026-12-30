@@ -23,6 +23,14 @@ enum Gh {
         return await start(["api", path])
     }
 
+    /// 앱 업데이트 확인용: 기존 gh 로그인 인증으로 고정된 저장소의 최신 릴리스 JSON만 읽는다.
+    static func latestRelease() async -> Reply {
+        guard !CommandLine.arguments.contains("--capture") else {
+            return Reply(code: 1, err: "capture mode")
+        }
+        return await start(["api", "repos/\(AppUpdate.repo)/releases/latest"])
+    }
+
     /// 로그인된 gh 계정의 개인 계정과 소속 조직 목록을 조회한다(페이지네이션 포함).
     static func orgs() async -> Reply {
         var seen = Set<String>()

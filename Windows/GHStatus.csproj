@@ -27,7 +27,10 @@
     <Compile Include="Program.cs" />
     <Compile Include="Gh.cs" />
     <Compile Include="ServiceProbe.cs" />
+    <Compile Include="AppUpdater.cs" />
     <Content Include="..\Screen\index.html" Link="ui\index.html" CopyToOutputDirectory="PreserveNewest" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Web.Extensions" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
