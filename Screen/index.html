@@ -164,7 +164,18 @@ h2{font-size:16px;margin:10px 0 6px}
 .guide-list{margin:0;padding-left:18px;font-size:12.5px;color:var(--ink);display:flex;flex-direction:column;gap:4px}
 .guide-warn{padding:8px 10px;border-radius:8px;border:1px solid light-dark(#fde68a,rgba(234,179,8,.3));background:light-dark(#fefce8,rgba(234,179,8,.1));font-size:12.5px;color:light-dark(#92400e,#e3c168)}
 @media(max-width:600px){.rev-grid{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:700px){#list li.has-act{grid-template-columns:minmax(0,1fr)}.act{padding-bottom:10px}}
+.row-main{min-width:0}
+.row-main a{padding-bottom:3px!important}
+.row-meta{padding:0 0 11px 0;margin-top:0;align-items:center}
+.dense .row-main a{padding-top:6px!important;padding-bottom:2px!important}
+.dense .row-meta{padding-bottom:6px}
+.det-btn{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--ink);font-size:12px;font-weight:600;line-height:1.2;padding:2px 8px;margin-left:2px;white-space:nowrap}
+.det-btn:hover{background:color-mix(in srgb,var(--ink) 8%,transparent);border-color:var(--bar)}
+.det-btn[aria-expanded=true]{background:color-mix(in srgb,var(--ink) 10%,transparent);border-color:var(--bar)}
+.codex-det{grid-column:1 / -1;margin:-2px 0 11px 18px;padding:8px 12px;border-left:2px solid var(--bar);border-radius:0 8px 8px 0;background:color-mix(in srgb,var(--ink) 3.5%,transparent)}
+.codex-det .verdict{margin-top:0;font-weight:500}
+.codex-det .m{margin-top:6px}
+@media(max-width:700px){#list li.has-act{grid-template-columns:minmax(0,1fr)}.act{padding-bottom:10px}.codex-det{margin-left:0}}
 .going::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:2px;animation:beat 1.1s ease-in-out infinite alternate}@keyframes beat{to{opacity:.2}}@media(prefers-reduced-motion:reduce){.going::before{animation:none}}
 .breathe{animation:breathe 1.6s ease-in-out infinite alternate}@keyframes breathe{from{opacity:1;transform:scale(1.1)}to{opacity:.3;transform:scale(.75)}}@media(prefers-reduced-motion:reduce){.breathe{animation:none}}
 .sheet{width:min(680px,calc(100vw - 32px));max-height:calc(100vh - 48px);padding:0;border:1px solid var(--bar);border-radius:14px;background:var(--card);color:var(--ink);overflow:hidden}.sheet[open]{display:flex;flex-direction:column}.sheet::backdrop{background:#0008}#guide.sheet{width:min(760px,calc(100vw - 32px))}
@@ -541,6 +552,8 @@ const waitingLabel = w => {
 };
 const noticeLabel = n => (NOTICE_META[n?.kind] || NOTICE_META.failed).label(ENGINES[n?.engine] || "Codex");
 const noticeTone = n => (NOTICE_META[n?.kind] || NOTICE_META.failed).tone;
+const isAlertNotice = n => !!n && !["same", "none"].includes(n.kind);
+const hasCodexDetail = c => !!(c && ((c.review && (c.review.verdict || (c.review.found || []).length || c.review.left)) || c.notice));
 /* 머지 가능: 초안·충돌이 아니고, 검사 통과, 수정 요청이나 필수 승인이 남지 않았고, Codex 지적이 없음(Codex를 안 쓰는 저장소는 뺀 나머지 조건만) */
 const ready = p => !p.draft && !p.bot && !p.conflict && p.ci === "SUCCESS" && !["CHANGES_REQUESTED", "REVIEW_REQUIRED"].includes(p.review) && (codex[p.url]?.step === "clean" || !reviewed.has(p.repo));
 /* 답이 없는 리뷰 요청 가운데 가장 오래된 것이 며칠째인지 */
@@ -574,7 +587,7 @@ const st = Object.assign({ kind: "pr", tabs: { pr: "review", issue: "mine", code
 st.tabs = { mile: "all", deploy: "all", action: "run", codex: "todo", service: "all", ...st.tabs };
 let prs = null, issues = null, runs = null, names = [], namesSavedAt = 0;
 let deploys = null, flows = {}, asked = {}, reviewed = new Set(), reviewWorkflowRepos = new Set();
-let rowEngine = {};
+let rowEngine = {}, expanded = {};
 let miles = null, board = null;
 let codex = {};
 let services = null, serviceBusy = false, serviceReq = 0;
@@ -586,7 +599,7 @@ function clearSessionData({ clearWatch = false } = {}) {
   delete st.proj; st.q = ""; st.who = "";
   if (clearWatch) { st.watch = []; st.repos = []; st.order = []; }
   prs = issues = runs = miles = board = deploys = seen = null;
-  flows = {}; asked = {}; names = []; namesSavedAt = 0; codex = {}; rowEngine = {}; reviewWorkflowRepos = new Set();
+  flows = {}; asked = {}; names = []; namesSavedAt = 0; codex = {}; rowEngine = {}; expanded = {}; reviewWorkflowRepos = new Set();
   live = false; syncErr = false;
   keep();
   host.post({ op: "clearWidget" });
@@ -855,7 +868,7 @@ function row(p) {
   const c = pull && !p.bot ? codex[p.url] : null, r = c?.review, q = pull && pending(p);
   if (q) top.append(phasePill(q));
   if (c?.waiting && !q) top.append(pill("gray going", waitingLabel(c.waiting)));
-  if (c?.notice && (!q || q.state !== "done" && q.notice?.kind !== c.notice.kind)) top.append(pill(noticeTone(c.notice), noticeLabel(c.notice)));
+  if (isAlertNotice(c?.notice) && (!q || q.notice?.kind !== c.notice.kind)) top.append(pill(noticeTone(c.notice), noticeLabel(c.notice)));
   if (r) {
     const label = engineLabel(r);
     mark(!isClean(r), r.level === "🔴" ? "red" : "amber", label + " " + (counts(r) || (r.left ? "앞 지적 " + r.left + "건 남음" : "확인 필요")));
@@ -877,6 +890,7 @@ function row(p) {
   say(true, p.repo + (p.num ? " #" + p.num : "")); say(st.kind !== "proj", p.who); say(p.ms, p.ms);
   if (pull && d >= cfg.age) mark(true, "amber", d + "일째 열림"); else say(true, d ? d + "일째 열림" : "24시간 안에 올림");
   say(true, "갱신 " + ago(p.updated));
+  if (st.kind === "codex" && r && c.at) say(true, engineLabel(r) + " 리뷰 " + ago(c.at));
   say(p.to?.length, "담당 " + p.to?.join(", "));
   let title = el("div", "t", p.title);
   if (pull && !p.bot) {
@@ -888,25 +902,57 @@ function row(p) {
   }
   a.append(title);
   if (top.childNodes.length) a.append(top);
-  a.append(m);
-  if (r && st.kind === "codex") {
-    if (c.url) a.href = c.url;
-    if (r.verdict) a.append(el("div", "verdict", r.verdict));
-    const foundList = r.found || [];
-    for (const f of foundList.slice(0, 3)) {
-      const x = el("div", "job");
-      x.append(pill(["심각", "높음"].includes(f.level) ? "red" : f.level === "중간" ? "amber" : "gray", f.level), el("span", "", f.text));
-      a.append(x);
-    }
-    const n = el("div", "m");
-    if (foundList.length > 3) n.append(el("span", "", "외 " + (foundList.length - 3) + "건"));
-    if (r.left) n.append(pill("red", "앞 지적 " + r.left + "건 남음"));
-    if (c.at) n.append(el("span", "", engineLabel(r) + " 리뷰 " + ago(c.at)));
-    a.append(n);
+  if (st.kind === "codex" && r && c.url) a.href = c.url;
+
+  const showDetToggle = st.kind === "codex" && hasCodexDetail(c);
+  const isOpen = showDetToggle && !!expanded[p.url];
+  const detId = "det-" + p.repo.replace(/[^a-zA-Z0-9_-]/g, "_") + "-" + p.num;
+  if (showDetToggle) {
+    const detBtn = el("button", "det-btn", isOpen ? "접기" : "자세히 보기");
+    detBtn.type = "button";
+    detBtn.dataset.det = p.url;
+    detBtn.setAttribute("aria-expanded", String(isOpen));
+    detBtn.setAttribute("aria-controls", detId);
+    detBtn.onclick = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      expanded[p.url] = !expanded[p.url];
+      draw();
+      document.querySelector('[data-det="' + CSS.escape(p.url) + '"]')?.focus({ preventScroll: true });
+    };
+    m.className = "m row-meta";
+    m.append(detBtn);
+    const mainWrap = el("div", "row-main");
+    mainWrap.append(a, m);
+    li.replaceChildren(mainWrap);
+  } else {
+    a.append(m);
   }
+
   const revShow = reviewProfile().show;
   const canShowAct = revShow === "all" || (revShow === "auto" && (reviewed.has(p.repo) || reviewWorkflowRepos.has(p.repo)));
   if (pull && !p.bot && live && canShowAct) { li.className = "has-act"; li.append(actions(p)); }
+
+  if (showDetToggle && isOpen) {
+    const det = el("div", "codex-det");
+    det.id = detId;
+    if (r?.verdict) det.append(el("div", "verdict", r.verdict));
+    const foundList = r?.found || [];
+    for (const f of foundList.slice(0, 3)) {
+      const x = el("div", "job");
+      x.append(pill(["심각", "높음"].includes(f.level) ? "red" : f.level === "중간" ? "amber" : "gray", f.level), el("span", "", f.text));
+      det.append(x);
+    }
+    const n = el("div", "m");
+    if (foundList.length > 3) n.append(el("span", "", "외 " + (foundList.length - 3) + "건"));
+    if (r?.left) n.append(pill("red", "앞 지적 " + r.left + "건 남음"));
+    if (c?.notice) {
+      n.append(pill(noticeTone(c.notice), noticeLabel(c.notice)));
+      if (c.notice.text) n.append(el("span", "", c.notice.text));
+    }
+    if (n.childNodes.length) det.append(n);
+    li.append(det);
+  }
   return li;
 }
 function serviceRow(s) {
@@ -2720,7 +2766,13 @@ async function load({ manual = false } = {}) {
   if (live && !reading) {
     reading = true;
     await Promise.all([
-      loadCodex().then(() => { draw(); tray(); news(); }, e => { $("errText").textContent = "AI 리뷰를 읽지 못했습니다. " + e.message; $("err").hidden = false; }),
+      loadCodex().then(() => {
+        if (captureCodexOpen) {
+          const firstDet = visible().find(p => hasCodexDetail(codex[p.url]));
+          if (firstDet) expanded[firstDet.url] = true;
+        }
+        draw(); tray(); news();
+      }, e => { $("errText").textContent = "AI 리뷰를 읽지 못했습니다. " + e.message; $("err").hidden = false; }),
       loadReviewFlows().then(() => draw(), console.warn),
     ]);
     reading = false;
@@ -2766,7 +2818,7 @@ function widgetSnapshot() {
   const tagsOf = p => {
     const t = [], c = !p.bot ? codex[p.url] : null, r = c?.review;
     if (c?.waiting) t.push({ text: waitingLabel(c.waiting), tone: "gray" });
-    if (c?.notice && !["same", "none"].includes(c.notice.kind)) t.push({ text: noticeLabel(c.notice), tone: noticeTone(c.notice) });
+    if (isAlertNotice(c?.notice)) t.push({ text: noticeLabel(c.notice), tone: noticeTone(c.notice) });
     if (r) {
       if (!isClean(r)) t.push({ text: engineLabel(r) + " " + (counts(r) || (r.left ? "앞 지적 " + r.left + "건 남음" : "확인 필요")), tone: r.level === "🔴" ? "red" : "amber" });
       if (c.replied) t.push({ text: "댓글 달림", tone: "gray" }); else if (silent(c)) t.push({ text: "댓글 없음", tone: "gray" });
@@ -2815,8 +2867,10 @@ $("pin").onclick = () => { st.pin = !st.pin; keep(); pin(); };
 
 const ask = new URLSearchParams(location.search); // 빌드 검사에서만 쓴다
 const capturePrefs = ask.get("kind") === "prefs";
+const captureCodexOpen = ask.get("kind") === "codex-open";
 ORG = [ask.get("org"), cfg.org].find(x => OK_ORG.test(x || "")) || "";
 if (cfg.start) st.kind = cfg.start;
+if (captureCodexOpen) st.kind = "codex";
 if (KINDS.includes(ask.get("kind"))) st.kind = ask.get("kind");
 wear(); pin(); hydrateCaches(); draw(); tray();
 if (capturePrefs) {

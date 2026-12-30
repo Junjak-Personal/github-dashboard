@@ -337,3 +337,27 @@ let preservedMap = try await GitHub.codex([preservedItem])
 let preservedState = preservedMap[preservedItem.url]
 check(preservedState?.review?.level == .red && preservedState?.notice?.kind == .limit, "notice 댓글 이후에도 앞선 유효 판정 유지")
 check(preservedState?.waiting?.engine == .claude && preservedState?.waiting?.label == "Claude 리뷰 대기 중", "최신 waiting 마커 상태 보존")
+check(preservedState?.tags.map(\.text).contains("Claude 리뷰 대기 중") == true, "waiting 배지 상시 표시")
+check(preservedState?.tags.map(\.text).contains("Codex 한도 초과") == true, "limit 배지 상시 표시")
+check(preservedState?.tags.map(\.text).contains("Codex 높음 1") == true, "이전 유효 판정 배지 함께 유지")
+
+// 단순 건너뜀(same/none) notice는 기본·간결 tags 모두에서 숨김, 주의 notice는 표시
+let sameState = CodexState(
+    review: companyFallback,
+    notice: CodexState.Notice(kind: .same, engine: .codex, scope: .full, at: baseNow, url: nil, text: "같은 커밋")
+)
+let noneState = CodexState(
+    review: nil,
+    notice: CodexState.Notice(kind: .none, engine: .claude, scope: .full, at: baseNow, url: nil, text: "변경 없음")
+)
+check(!sameState.tags.contains { $0.text.contains("같은 커밋") } && !sameState.tags(compact: true).contains { $0.text.contains("같은 커밋") }, "same notice 기본·간결 배지 숨김")
+check(noneState.tags.isEmpty && noneState.tags(compact: true).isEmpty, "none notice 기본·간결 배지 숨김")
+for (kind, expected) in [
+    (CodexState.NoticeKind.limit, "Codex 한도 초과"),
+    (CodexState.NoticeKind.timeout, "Codex 시간 초과"),
+    (CodexState.NoticeKind.failed, "Codex 리뷰 실패"),
+    (CodexState.NoticeKind.large, "변경 크기 초과로 건너뜀"),
+] {
+    let st = CodexState(review: nil, notice: CodexState.Notice(kind: kind, engine: .codex, scope: .full, at: baseNow, url: nil, text: nil))
+    check(st.tags.map(\.text) == [expected], "주의 notice 배지 표시: \(kind.rawValue)")
+}

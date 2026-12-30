@@ -26,7 +26,7 @@ extension CodexState {
         if let waiting {
             t.append(Tag(text: waiting.label, tone: .gray))
         }
-        if let notice, !(compact && (notice.kind == .same || notice.kind == .none)) {
+        if let notice, notice.kind != .same && notice.kind != .none {
             t.append(Tag(text: notice.label, tone: notice.tone))
         }
         guard let review else { return t }
