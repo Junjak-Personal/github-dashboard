@@ -229,8 +229,14 @@ enum GitHub {
     private struct Comment: Decodable {
         var author: Login?
         var createdAt: Date
+        var updatedAt: Date?
         var url: String
         var body: String
+
+        var effectiveAt: Date {
+            guard let updatedAt else { return createdAt }
+            return max(createdAt, updatedAt)
+        }
     }
     private struct Head: Decodable { var oid: String; var committedDate: Date }
     private struct HeadNode: Decodable { var commit: Head }
@@ -244,15 +250,21 @@ enum GitHub {
 
     /// PR 주소별 Codex 처리 상태. 댓글 본문이 길어서 열 개씩 읽는다.
     static func codex(_ items: [Item]) async throws -> [String: CodexState] {
-        let query = "query($ids:[ID!]!){nodes(ids:$ids){... on PullRequest{url author{login} commits(last:1){nodes{commit{oid committedDate}}} comments(last:40){nodes{author{login} createdAt url body}}}}}"
+        let query = "query($ids:[ID!]!){nodes(ids:$ids){... on PullRequest{url author{login} commits(last:1){nodes{commit{oid committedDate}}} comments(last:40){nodes{author{login} createdAt updatedAt url body}}}}}"
         let data = try await graphql(query, ["ids": items.map(\.node)], as: ThreadData.self)
         var result: [String: CodexState] = [:]
         for case let thread? in data.nodes {
             guard let url = thread.url else { continue }
             let comments = (thread.comments?.nodes ?? []).compactMap { $0 }
+            let ordered = comments.enumerated().sorted { lhs, rhs in
+                let lAt = lhs.element.effectiveAt
+                let rAt = rhs.element.effectiveAt
+                return lAt == rAt ? lhs.offset < rhs.offset : lAt < rAt
+            }
             var state = CodexState()
-            for (index, comment) in comments.enumerated().reversed() {
-                switch CodexReview.parseComment(comment.body, at: comment.createdAt, url: comment.url) {
+            for (_, comment) in ordered.reversed() {
+                let commentAt = comment.effectiveAt
+                switch CodexReview.parseComment(comment.body, at: commentAt, url: comment.url) {
                 case .waiting(let w):
                     if state.waiting == nil && state.notice == nil {
                         state.waiting = w
@@ -263,14 +275,15 @@ enum GitHub {
                     }
                 case .review(let review):
                     state.review = review
-                    state.at = comment.createdAt
+                    state.at = commentAt
                     state.url = comment.url
                     if let commit = thread.commits?.nodes.first.flatMap({ $0 })?.commit {
                         // 커밋 번호가 없으면 시각으로 견준다
-                        state.pushed = review.commit.map { !commit.oid.hasPrefix($0) } ?? (commit.committedDate > comment.createdAt)
+                        state.pushed = review.commit.map { !commit.oid.hasPrefix($0) } ?? (commit.committedDate > commentAt)
                     }
-                    let owner = thread.author?.login
-                    state.replied = comments[(index + 1)...].contains { $0.author?.login == owner }
+                    if let owner = thread.author?.login {
+                        state.replied = comments.contains { $0.author?.login == owner && $0.createdAt > commentAt }
+                    }
                     break
                 case .none:
                     continue

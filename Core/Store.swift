@@ -214,8 +214,15 @@ final class Store: ObservableObject {
         let open = Set(prs.map(\.url))
         codex = codex.filter { open.contains($0.key) }
         codexRead = codexRead.filter { open.contains($0.key) }
+        let now = Date()
         let changed = prs.filter {
-            !$0.bot && (codexRead[$0.url] != $0.updated || (hydrateDetail && codex[$0.url]?.review?.hasDetail == false))
+            !$0.bot && CodexState.needsReload(
+                state: codex[$0.url],
+                lastRead: codexRead[$0.url],
+                updated: $0.updated,
+                hydrateDetail: hydrateDetail,
+                now: now
+            )
         }
         for start in stride(from: 0, to: changed.count, by: 10) {
             let part = Array(changed[start..<min(start + 10, changed.count)])

@@ -70,6 +70,10 @@ struct CodexReview: Hashable {
         pattern: #"한도에\s*걸려|대신함|대체함|폴백|\bfallback\b"#,
         options: [.caseInsensitive]
     )
+    private static let directRequestRegex = try! NSRegularExpression(
+        pattern: #"직접\s*요청"#,
+        options: [.caseInsensitive]
+    )
     private static let primaryShaRegex = try! NSRegularExpression(
         pattern: #"(?:Codex|Claude|AI)\s+(?:자동\s*리뷰|추가\s*커밋\s*리뷰|리뷰)\s*·\s*([0-9a-f]{7,40})"#,
         options: [.caseInsensitive]
@@ -86,7 +90,16 @@ struct CodexReview: Hashable {
         pattern: #"^(?:\*\*(?:verdict|판정)\*\*|판정\s*:|##\s*판정\b)\s*:?\s*(.*)$"#,
         options: [.caseInsensitive]
     )
-    private static let levelEmojiRegex = try! NSRegularExpression(pattern: #"(🔴|🟡|🟢)\s*(.*)$"#)
+    private static let looseNoticeRegex = try! NSRegularExpression(
+        pattern: #"건너뛰|건너뜀|생략했|생략됨|취소되|취소됨|중단되|중단됨|진행하지\s*않|실행하지\s*않|리뷰하지\s*않|리뷰할\s*수\s*없|실행할\s*수\s*없|수행할\s*수\s*없|리뷰\s*불가|실행\s*불가|대상이\s*아니|대상에서\s*제외|비활성화|대기\s*중|진행\s*중|\bskipped?\b|\bcancel(?:led|ed)?\b|\baborted?\b|\bunable\s+to\s+review\b|\bcannot\s+review\b|\bnot\s+reviewed\b|\bin\s+progress\b|\bexception\b|\bcrash(?:ed)?\b"#,
+        options: [.caseInsensitive]
+    )
+    private static let bareEmojiLineRegex = try! NSRegularExpression(
+        pattern: #"^(?:(?:#{1,3}\s+)|(?:\*\*))?(🔴|🟡|🟢)\s*(.+)$"#
+    )
+    private static let htmlCommentRegex = try! NSRegularExpression(
+        pattern: #"<!--[\s\S]*?-->"#
+    )
 
     private static func firstMatch(_ regex: NSRegularExpression, in text: String) -> NSTextCheckingResult? {
         regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text))
@@ -130,7 +143,9 @@ struct CodexReview: Hashable {
             engine = .codex
         }
 
-        let fallback = engine == .claude && (rawMarker == "codex" || matches(fallbackRegex, in: body))
+        let fallback = engine == .claude
+            && matches(fallbackRegex, in: body)
+            && !matches(directRequestRegex, in: body)
         let isDiff = markerDiff || body.contains("추가 커밋 리뷰")
         return (engine, fallback, isDiff ? .diff : .full)
     }
@@ -185,7 +200,8 @@ struct CodexReview: Hashable {
         let markerDiff = group(reviewMatch, at: 2, in: body) != nil
         let meta = detectMeta(markerEngine: markerEngine, markerDiff: markerDiff, body: body, lines: lines)
 
-        if let line = lines.first(where: { $0.hasPrefix("**판정**") }),
+        let plainLines = nonFencedLines(lines)
+        if let line = plainLines.first(where: { $0.hasPrefix("**판정**") }),
            let level = [Level.red, .yellow, .green].first(where: { line.contains($0.rawValue) }),
            let mark = line.range(of: level.rawValue) {
             let verdict = line[mark.upperBound...].trimmingCharacters(in: .whitespaces)
@@ -229,14 +245,35 @@ struct CodexReview: Hashable {
         return .none
     }
 
+    private static func nonFencedLines(_ lines: [String]) -> [String] {
+        var result: [String] = []
+        var inFence = false
+        for line in lines {
+            if line.hasPrefix("```") || line.hasPrefix("~~~") {
+                inFence.toggle()
+                continue
+            }
+            if !inFence {
+                result.append(line)
+            }
+        }
+        return result
+    }
+
+    private static func distinctLevelEmojiCount(_ text: String) -> Int {
+        [Level.red, .yellow, .green].filter { text.contains($0.rawValue) }.count
+    }
+
     private static func parseLoose(
         lines: [String],
         body: String,
         meta: (engine: Engine, fallback: Bool, scope: Scope)
     ) -> CodexReview? {
-        for line in lines {
+        let plainLines = nonFencedLines(lines)
+        for line in plainLines {
             guard let m = firstMatch(looseVerdictRegex, in: line) else { continue }
             let rest = group(m, at: 1, in: line) ?? ""
+            if distinctLevelEmojiCount(rest) >= 2 { continue }
             if let level = [Level.red, .yellow, .green].first(where: { rest.contains($0.rawValue) }),
                let mark = rest.range(of: level.rawValue) {
                 let verdict = rest[mark.upperBound...].trimmingCharacters(in: .whitespaces)
@@ -251,7 +288,9 @@ struct CodexReview: Hashable {
                     scope: meta.scope
                 )
             }
-            let lower = rest.lowercased()
+            let trimmedRest = rest.trimmingCharacters(in: .whitespaces)
+            if trimmedRest.isEmpty { continue }
+            let lower = trimmedRest.lowercased()
             let inferred: Level
             if lower.contains("lgtm") || lower.contains("approve") || lower.contains("지적 없음") || lower.contains("이상 없음") {
                 inferred = .green
@@ -262,7 +301,7 @@ struct CodexReview: Hashable {
             }
             return CodexReview(
                 level: inferred,
-                verdict: rest.trimmingCharacters(in: .whitespaces),
+                verdict: trimmedRest,
                 findings: [],
                 leftover: 0,
                 commit: commit(lines, body: body),
@@ -272,10 +311,37 @@ struct CodexReview: Hashable {
             )
         }
 
-        if let emojiMatch = firstMatch(levelEmojiRegex, in: body),
-           let rawLevel = group(emojiMatch, at: 1, in: body),
-           let level = Level(rawValue: rawLevel) {
-            let verdict = (group(emojiMatch, at: 2, in: body) ?? "").trimmingCharacters(in: .whitespaces)
+        let joinedPlain = plainLines.joined(separator: "\n")
+        let plainText = htmlCommentRegex.stringByReplacingMatches(
+            in: joinedPlain,
+            range: NSRange(joinedPlain.startIndex..., in: joinedPlain),
+            withTemplate: ""
+        )
+        if matches(looseNoticeRegex, in: plainText) {
+            return nil
+        }
+
+        for line in plainLines {
+            if line.isEmpty
+                || line.hasPrefix("<!--")
+                || line.hasPrefix(">")
+                || line.hasPrefix("|")
+                || line.hasPrefix("- ")
+                || line.hasPrefix("* ")
+                || line.range(of: "<sub", options: [.caseInsensitive, .anchored]) != nil {
+                continue
+            }
+            if distinctLevelEmojiCount(line) >= 2 { continue }
+            guard let emojiMatch = firstMatch(bareEmojiLineRegex, in: line),
+                  let rawLevel = group(emojiMatch, at: 1, in: line),
+                  let level = Level(rawValue: rawLevel) else {
+                continue
+            }
+            var verdict = (group(emojiMatch, at: 2, in: line) ?? "").trimmingCharacters(in: .whitespaces)
+            if verdict.hasSuffix("**") {
+                verdict = String(verdict.dropLast(2)).trimmingCharacters(in: .whitespaces)
+            }
+            if verdict.isEmpty { continue }
             return CodexReview(
                 level: level,
                 verdict: verdict,
@@ -416,5 +482,28 @@ struct CodexState: Hashable {
         guard review != nil else { return .none }
         if pushed { return .waiting }
         return clean ? .clean : .todo
+    }
+
+    static let waitingTTL: TimeInterval = 45 * 60
+
+    func activeWaiting(now: Date = Date()) -> Waiting? {
+        guard let waiting, let waitAt = waiting.at else { return nil }
+        guard now.timeIntervalSince(waitAt) <= Self.waitingTTL else { return nil }
+        if let reviewAt = at, reviewAt > waitAt { return nil }
+        if let noticeAt = notice?.at, noticeAt >= waitAt { return nil }
+        return waiting
+    }
+
+    static func needsReload(
+        state: CodexState?,
+        lastRead: Date?,
+        updated: Date,
+        hydrateDetail: Bool,
+        now: Date = Date()
+    ) -> Bool {
+        if lastRead != updated { return true }
+        if state?.activeWaiting(now: now) != nil { return true }
+        if hydrateDetail && state?.review?.hasDetail == false { return true }
+        return false
     }
 }

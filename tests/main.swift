@@ -335,11 +335,85 @@ check(orgRepos == ["app", "web"] && Config.ownerType == "org", "repositoryOwner 
 let preservedItem = Item(node: "P3", repo: "app", num: 3, title: "보존", url: "https://github.com/acme/app/pull/3", who: "kim", created: baseNow, updated: baseNow)
 let preservedMap = try await GitHub.codex([preservedItem])
 let preservedState = preservedMap[preservedItem.url]
+let waitTime = utc.date(from: DateComponents(year: 2026, month: 1, day: 5, hour: 0, minute: 0))!
 check(preservedState?.review?.level == .red && preservedState?.notice?.kind == .limit, "notice 댓글 이후에도 앞선 유효 판정 유지")
 check(preservedState?.waiting?.engine == .claude && preservedState?.waiting?.label == "Claude 리뷰 대기 중", "최신 waiting 마커 상태 보존")
-check(preservedState?.tags.map(\.text).contains("Claude 리뷰 대기 중") == true, "waiting 배지 상시 표시")
-check(preservedState?.tags.map(\.text).contains("Codex 한도 초과") == true, "limit 배지 상시 표시")
-check(preservedState?.tags.map(\.text).contains("Codex 높음 1") == true, "이전 유효 판정 배지 함께 유지")
+check(preservedState?.tags(compact: false, now: waitTime.addingTimeInterval(600)).map(\.text).contains("Claude 리뷰 대기 중") == true, "waiting 배지 활성 45분 이내 표시")
+check(preservedState?.tags(compact: false, now: waitTime.addingTimeInterval(46 * 60)).map(\.text).contains("Claude 리뷰 대기 중") == false, "waiting 배지 45분 초과 시 만료 숨김")
+check(preservedState?.tags(compact: false, now: waitTime.addingTimeInterval(600)).map(\.text).contains("Codex 한도 초과") == true, "limit 배지 상시 표시")
+check(preservedState?.tags(compact: false, now: waitTime.addingTimeInterval(600)).map(\.text).contains("Codex 높음 1") == true, "이전 유효 판정 배지 함께 유지")
+
+// qesg-harness PR #477 호환 보완 테스트: 직접 요청 Claude vs 폴백 Claude
+let directClaudeFull = CodexReview.parse("""
+<!-- codex-review -->
+## Codex 리뷰 (직접 요청한 Claude 리뷰)
+
+**판정**: 🟡 확인 필요 · 엣지 케이스를 보세요.
+
+### 지적
+
+| # | 심각도 | 위치 | 요약 |
+|---|---|---|---|
+| 1 | 중간 | `a.swift:10` | 확인이 필요합니다. |
+
+<sub>Codex 자동 리뷰 · 1234abc · Claude claude-opus-5-6 · medium</sub>
+""")
+check(directClaudeFull?.engine == .claude && directClaudeFull?.fallback == false && directClaudeFull?.scope == .full, "직접 요청 Claude 전체 리뷰는 폴백 아님")
+check(directClaudeFull?.engineLabel == "Claude" && directClaudeFull?.commit == "1234abc", "직접 요청 Claude 라벨 및 커밋 SHA")
+
+let directClaudeDiff = CodexReview.parse("""
+<!-- codex-diff-review -->
+## Codex 추가 커밋 리뷰 (직접 요청한 Claude 리뷰)
+
+**판정**: 🟢 지적 없음 · 깔끔합니다.
+
+<sub>Codex 추가 커밋 리뷰 · 5678def · Claude claude-opus-5-6 · medium</sub>
+""")
+check(directClaudeDiff?.engine == .claude && directClaudeDiff?.fallback == false && directClaudeDiff?.scope == .diff, "직접 요청 Claude diff 리뷰는 폴백 아님")
+
+let fallbackSpaced = CodexReview.parse("""
+<!-- codex-review -->
+## Codex 리뷰 (한도에 걸려 Claude 가 대신함)
+
+**판정**: 🔴 수정 필요 · 누락되었습니다.
+
+<sub>Codex 자동 리뷰 · beef123 · Claude claude-opus-5-6 · medium</sub>
+""")
+check(fallbackSpaced?.engine == .claude && fallbackSpaced?.fallback == true && fallbackSpaced?.engineLabel == "Claude(폴백)", "한도 초과 공백 변형 Claude 폴백 감지")
+
+// 제자리 수정(createdAt = T1, updatedAt = T2) 및 사이 댓글 replied/pushed 판정 검증
+let editedT2 = utc.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: 10, minute: 10))!
+let editedMidItem = Item(node: "P4", repo: "app", num: 4, title: "수정-중간", url: "https://github.com/acme/app/pull/4", who: "kim", created: baseNow, updated: baseNow)
+let editedAfterItem = Item(node: "P5", repo: "app", num: 5, title: "수정-이후", url: "https://github.com/acme/app/pull/5", who: "kim", created: baseNow, updated: baseNow)
+let editedNoShaItem = Item(node: "P6", repo: "app", num: 6, title: "수정-무SHA", url: "https://github.com/acme/app/pull/6", who: "kim", created: baseNow, updated: baseNow)
+let editedStates = try await GitHub.codex([editedMidItem, editedAfterItem, editedNoShaItem])
+check(editedStates[editedMidItem.url]?.at == editedT2, "제자리 수정 리뷰 시각은 updatedAt(T2)")
+check(editedStates[editedMidItem.url]?.replied == false, "T1~T2 사이 작성자 댓글은 replied 오탐 아님")
+check(editedStates[editedAfterItem.url]?.at == editedT2 && editedStates[editedAfterItem.url]?.replied == true, "T3 > T2 작성자 댓글은 replied 참")
+check(editedStates[editedNoShaItem.url]?.at == editedT2 && editedStates[editedNoShaItem.url]?.pushed == false, "SHA 없는 제자리 수정 리뷰의 pushed는 T2 기준")
+
+// 활성 waiting 중 pr.updated 동일해도 재조회 대상 포함 여부 검증
+let waitBase = utc.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: 12, minute: 0))!
+let activeWaitOnly = CodexState(
+    review: nil,
+    waiting: CodexState.Waiting(engine: .claude, scope: .full, at: waitBase, url: "https://github.com/acme/app/pull/9#w")
+)
+check(CodexState.needsReload(state: activeWaitOnly, lastRead: waitBase, updated: waitBase, hydrateDetail: false, now: waitBase.addingTimeInterval(10 * 60)) == true, "활성 waiting 중 pr.updated 동일해도 재조회")
+check(CodexState.needsReload(state: activeWaitOnly, lastRead: waitBase, updated: waitBase, hydrateDetail: false, now: waitBase.addingTimeInterval(46 * 60)) == false, "만료된 waiting은 pr.updated 동일 시 재조회 생략")
+check(CodexState.needsReload(state: CodexState(review: good), lastRead: waitBase, updated: waitBase, hydrateDetail: false, now: waitBase) == false, "waiting 없고 pr.updated 동일 시 재조회 생략")
+
+// parseLoose 안내/오류 댓글 내 우발적 이모지 오파싱 방어 검증
+for accidental in [
+    "<!-- codex-review -->\n🟡 Draft PR이라 리뷰를 건너뛰었습니다.",
+    "<!-- codex-review -->\n🔴 리뷰 실행이 취소되었습니다.",
+    "<!-- codex-review -->\n안내: 상태가 🔴로 표시됩니다.",
+    "<!-- codex-review -->\n판정 기준: 🔴 머지 금지 / 🟡 확인 / 🟢 통과",
+    "<!-- codex-review -->\n안내\n```\n**판정**: 🔴 예시\n```",
+] {
+    check(CodexReview.parse(accidental) == nil, "parseLoose 오파싱 방어: \(accidental.replacingOccurrences(of: "\n", with: " "))")
+}
+let realLoose = CodexReview.parse("<!-- claude-review -->\n## Claude 리뷰\n\n🟢 LGTM, 별다른 문제가 없습니다.")
+check(realLoose?.level == .green && realLoose?.engine == .claude && realLoose?.fallback == false, "정상 유연 리뷰는 계속 파싱")
 
 // 단순 건너뜀(same/none) notice는 기본·간결 tags 모두에서 숨김, 주의 notice는 표시
 let sameState = CodexState(

@@ -21,9 +21,9 @@ extension CodexState {
     /// 최근 판정과, 그 뒤에 한 일(댓글·수정). 지적 없음(ok)은 초록 점으로만 표현하고 배지는 숨긴다
     var tags: [Tag] { tags(compact: false) }
 
-    func tags(compact: Bool) -> [Tag] {
+    func tags(compact: Bool, now: Date = Date()) -> [Tag] {
         var t: [Tag] = []
-        if let waiting {
+        if let waiting = activeWaiting(now: now) {
             t.append(Tag(text: waiting.label, tone: .gray))
         }
         if let notice, notice.kind != .same && notice.kind != .none {
@@ -42,8 +42,8 @@ extension CodexState {
 
 extension Item {
     /// 시그널 중심 상태 배지. 검사 통과·Codex 지적 없음은 초록 점으로만 두고 숨긴다
-    func states(_ codex: CodexState?, compact: Bool = false) -> [Tag] {
-        var t: [Tag] = codex?.tags(compact: compact) ?? []
+    func states(_ codex: CodexState?, compact: Bool = false, now: Date = Date()) -> [Tag] {
+        var t: [Tag] = codex?.tags(compact: compact, now: now) ?? []
         switch ci ?? "" {
         case "FAILURE", "ERROR": t.append(Tag(text: "검사 실패", tone: .red))
         case "PENDING", "EXPECTED": t.append(Tag(text: "검사 중", tone: .gray))
